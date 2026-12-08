@@ -75,8 +75,11 @@ export async function POST(req: Request) {
   if (!from || !me || (from.id !== me.id && from.user_id !== null)) return json({ error: "not_allowed" }, 403);
 
   if (process.env.SLIP_READER === "off") return json({ error: "not_configured" }, 503);
-  const limit = await sb.rpc("note_slip_read", {});
-  if (limit.error) return json({ error: /rate_limited/.test(limit.error.message) ? "rate_limited" : "error" }, 429);
+  const limit = await adminClient().rpc("note_slip_read_for", { p_user: auth.user.id });
+  if (limit.error) {
+    const rateLimited = /rate_limited/.test(limit.error.message);
+    return json({ error: rateLimited ? "rate_limited" : "error" }, rateLimited ? 429 : 500);
+  }
 
   let image: Uint8Array | null = new Uint8Array(await file.arrayBuffer());
   // Trust the bytes, not the file name or the type the browser sent.

@@ -43,6 +43,7 @@ export function ExpensesTab({
   const me = state.me;
   const myShare = me ? (settlement.spentBy.get(me.id) ?? 0) : 0;
   const myPayments = me ? settlement.transfers.filter((t) => t.from === me.id && t.claimedAmount < t.amount) : [];
+  const myClaimed = me ? settlement.transfers.filter((t) => t.from === me.id && t.claimedAmount >= t.amount) : [];
   const allHavePromptPay = myPayments.every((t) => view.members.find((m) => m.id === t.to)?.promptpay_id);
 
   const byDay = new Map<string, Pending<Expense>[]>();
@@ -59,7 +60,7 @@ export function ExpensesTab({
         <TotalRow label="ส่วนของคุณ" satang={myShare} tint={me ? memberTint(view.members, me.id) : undefined} />
       </section>
 
-      {myPayments.length > 0 && (
+      {myPayments.length > 0 ? (
         <button
           onClick={onOpenSettle}
           className="coupon coupon-press paper-tint mt-4 flex w-full items-stretch text-left lg:hidden"
@@ -80,7 +81,45 @@ export function ExpensesTab({
             <Baht satang={myPayments.reduce((s, t) => s + t.amount - t.claimedAmount, 0)} className="relative text-title font-semibold" />
           </span>
         </button>
-      )}
+      ) : me && settlement.awaitingMe.length > 0 ? (
+        <button
+          onClick={onOpenSettle}
+          className="coupon coupon-press mt-4 flex w-full items-stretch border-wait/40 bg-wait-soft/45 text-left lg:hidden"
+        >
+          <span className="min-w-0 flex-1 px-4 py-3">
+            <span className="block text-meta font-medium text-wait">
+              เพื่อนแจ้งโอนเข้ามาแล้ว {settlement.awaitingMe.length} รายการ
+            </span>
+            <span className="mt-0.5 flex items-center gap-1 text-body font-bold text-ink">
+              <span>เปิดหน้าสรุปยอดเพื่อกดยืนยัน</span>
+              <ChevronRight className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+            </span>
+          </span>
+          <span className="perf-y perf-notch relative flex items-center border-wait/40 px-4">
+            <span className="halftone-stub absolute inset-y-0 left-0 w-9" aria-hidden />
+            <Baht satang={settlement.awaitingMe.reduce((s, p) => s + p.amount, 0)} className="relative text-title font-semibold text-wait" />
+          </span>
+        </button>
+      ) : myClaimed.length > 0 ? (
+        <button
+          onClick={onOpenSettle}
+          className="coupon coupon-press mt-4 flex w-full items-stretch border-wait/40 bg-paper text-left lg:hidden"
+        >
+          <span className="min-w-0 flex-1 px-4 py-3">
+            <span className="block text-meta font-medium text-wait">
+              แจ้งโอนให้ {myClaimed.map((t) => names.get(t.to)).join(", ")} แล้ว
+            </span>
+            <span className="mt-0.5 flex items-center gap-1 text-body font-semibold text-ink">
+              <span>รอเพื่อนกดยืนยันรับเงิน</span>
+              <ChevronRight className="size-4 shrink-0 text-muted" strokeWidth={1.75} aria-hidden />
+            </span>
+          </span>
+          <span className="perf-y perf-notch relative flex items-center border-wait/40 px-4">
+            <span className="halftone-stub absolute inset-y-0 left-0 w-9" aria-hidden />
+            <Baht satang={myClaimed.reduce((s, t) => s + t.amount, 0)} className="relative text-title font-semibold text-wait" />
+          </span>
+        </button>
+      ) : null}
 
       {list.length === 0 ? (
         <div className="mt-8">

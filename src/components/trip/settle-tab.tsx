@@ -30,12 +30,51 @@ export function SettleTab({ state, store, settlement }: { state: TripState; stor
   const myNet = me ? (settlement.net.get(me.id) ?? 0) : 0;
   const tripCreator = view.trip.created_by === state.userId;
 
-  // A transfer fully claimed to me already shows above as a coupon to confirm; show it once.
-  const transfers = settlement.transfers.filter((t) => !(me && t.to === me.id && t.claimedAmount >= t.amount));
+  // Any transfer already claimed in full shows once in "รอคุณยืนยัน" or "รอผู้รับยืนยัน".
+  const transfers = settlement.transfers.filter((t) => t.claimedAmount < t.amount);
   const mine = transfers.filter((t) => me && (t.from === me.id || t.to === me.id));
   const others = transfers.filter((t) => !mine.includes(t));
   const history = view.payments.filter((p) => p.status !== "claimed");
   const waitingOthers = view.payments.filter((p) => p.status === "claimed" && p.to_member !== me?.id);
+  const awaitingIn = settlement.awaitingMe.reduce((s, p) => s + p.amount, 0);
+  const myBalance = (() => {
+    if (myNet < 0) {
+      if (settlement.myUnclaimedOut === 0 && settlement.myClaimedOut > 0) {
+        return {
+          title: "คุณแจ้งโอนครบแล้ว",
+          satang: null as number | null,
+          sub: `แจ้งโอน ${formatBaht(settlement.myClaimedOut)} ฿ แล้ว รอเพื่อนกดยืนยันรับเงิน`,
+          badge: "รอตรวจ" as const,
+        };
+      }
+      if (settlement.myClaimedOut > 0) {
+        return {
+          title: "คุณต้องโอนเพิ่มอีก",
+          satang: settlement.myUnclaimedOut,
+          sub: `แจ้งโอนแล้ว ${formatBaht(settlement.myClaimedOut)} ฿ (รอผู้รับยืนยัน) จากยอดรวม ${formatBaht(Math.abs(myNet))} ฿`,
+          badge: null,
+        };
+      }
+      return { title: "คุณต้องโอนรวม", satang: Math.abs(myNet), sub: null as string | null, badge: null };
+    }
+    if (myNet > 0) {
+      return {
+        title: "เพื่อนต้องโอนให้คุณรวม",
+        satang: myNet,
+        sub:
+          awaitingIn > 0
+            ? `แจ้งโอนมาแล้ว ${formatBaht(awaitingIn)} ฿${awaitingIn >= myNet ? " · ครบยอดแล้ว รอคุณกดยืนยัน" : " · รอคุณกดยืนยัน"}`
+            : null,
+        badge: null,
+      };
+    }
+    return {
+      title: settlement.total ? "คุณไม่มียอดค้างแล้ว" : "ยังไม่มียอดที่ต้องโอน",
+      satang: null as number | null,
+      sub: settlement.total ? "ยอดของคุณในทริปนี้โอนและรับครบแล้ว" : null,
+      badge: settlement.total ? ("ครบแล้ว" as const) : null,
+    };
+  })();
   // Only payments that arrive while the tab is open rise in; the rest are already here.
   const [seen] = useState(() => new Set(history.map((p) => p.id)));
 
@@ -53,36 +92,32 @@ export function SettleTab({ state, store, settlement }: { state: TripState; stor
           {/* #18 Square-Dot Grid: classic printed ledger paper behind settlement balance summary. */}
           <div className="ledger-dot-grid absolute inset-0" aria-hidden />
           <section className="coupon relative px-4 py-4" data-testid="my-balance">
-            {myNet === 0 && settlement.total > 0 ? (
+            {myBalance.badge === "ครบแล้ว" ? (
               <div className="halftone-header absolute inset-x-0 top-0 h-10" aria-hidden />
-            ) : myNet !== 0 ? (
+            ) : myBalance.satang !== null || myBalance.badge === "รอตรวจ" ? (
               <div className="halftone-stub absolute inset-y-0 right-0 w-24 rotate-180" aria-hidden />
             ) : null}
             <div className="relative flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-body font-semibold">
-                  {myNet < 0
-                    ? "คุณต้องโอนรวม"
-                    : myNet > 0
-                      ? "เพื่อนต้องโอนให้คุณรวม"
-                      : settlement.total
-                        ? "คุณไม่มียอดค้างแล้ว"
-                        : "ยังไม่มียอดที่ต้องโอน"}
-                </p>
-                {myNet === 0 && settlement.total > 0 && (
-                  <p className="mt-0.5 text-meta text-muted">ยอดของคุณในทริปนี้โอนและรับครบแล้ว</p>
-                )}
-                {myNet !== 0 && (
+                <p className="text-body font-semibold">{myBalance.title}</p>
+                {myBalance.sub && <p className="mt-0.5 text-meta text-muted">{myBalance.sub}</p>}
+                {myBalance.satang !== null && (
                   <Baht
-                    satang={Math.abs(myNet)}
-                    className={`mt-1 block font-semibold leading-tight ${formatBaht(Math.abs(myNet)).length > 9 ? "text-title" : "text-display"}`}
+                    satang={myBalance.satang}
+                    className={`mt-1 block font-semibold leading-tight ${formatBaht(myBalance.satang).length > 9 ? "text-title" : "text-display"}`}
                   />
                 )}
               </div>
-              {myNet === 0 && settlement.total > 0 && (
+              {myBalance.badge === "ครบแล้ว" && (
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-ok/40 bg-ok-soft px-2.5 py-1 text-meta font-bold text-ok">
                   <Check className="size-4" strokeWidth={2.5} aria-hidden />
                   <span>ครบแล้ว</span>
+                </span>
+              )}
+              {myBalance.badge === "รอตรวจ" && (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-wait/35 bg-wait-soft px-2.5 py-1 text-meta font-bold text-wait">
+                  <Clock className="size-4" strokeWidth={2} aria-hidden />
+                  <span>รอยืนยัน</span>
                 </span>
               )}
             </div>
@@ -116,11 +151,15 @@ export function SettleTab({ state, store, settlement }: { state: TripState; stor
             <h2 id="transfers-h" className="text-body font-bold">
               ใครโอนให้ใคร
             </h2>
-            {transfers.length > 0 && (
+            {transfers.length > 0 ? (
               <p className="mt-0.5 text-meta text-muted">
                 จัดให้โอนน้อยครั้งที่สุดแล้ว รวม <span className="num font-num font-semibold text-ink">{settlement.transfers.length}</span> ครั้ง
               </p>
-            )}
+            ) : settlement.transfers.length > 0 ? (
+              <p className="mt-0.5 text-meta text-wait">
+                แจ้งโอนครบแล้ว · รอผู้รับกดยืนยัน <span className="num font-num font-semibold">{settlement.transfers.length}</span> รายการ
+              </p>
+            ) : null}
           </div>
           <button
             type="button"
@@ -135,7 +174,7 @@ export function SettleTab({ state, store, settlement }: { state: TripState; stor
             <span>เสียงตราประทับ</span>
           </button>
         </div>
-        {transfers.length > 0 && settlement.rawDebtCount > 0 && (
+        {settlement.transfers.length > 0 && settlement.rawDebtCount > 0 && (
           <DebtMinimizationDetail settlement={settlement} byId={byId} members={view.members} />
         )}
         {settlement.toSettle > 0 && (
@@ -146,7 +185,7 @@ export function SettleTab({ state, store, settlement }: { state: TripState; stor
                 <div className="halftone-header absolute inset-x-0 top-0 h-8" aria-hidden />
               )}
               <div className="relative">
-                <SettleStrip settled={settlement.settled} total={settlement.toSettle} label="ทั้งทริปโอนแล้ว" />
+                <SettleStrip settled={settlement.settled} claiming={settlement.claiming} total={settlement.toSettle} label="ทั้งทริปโอนแล้ว" />
               </div>
             </div>
           </div>
@@ -154,7 +193,11 @@ export function SettleTab({ state, store, settlement }: { state: TripState; stor
         {settlement.toSettle === 0 && <div className="mb-4" />}
         {transfers.length === 0 ? (
           settlement.transfers.length > 0 ? (
-            <Empty title="ไม่มียอดอื่นที่ค้างอยู่">รายการที่เหลือรอคุณยืนยันด้านบน</Empty>
+            <Empty title={settlement.awaitingMe.length > 0 && waitingOthers.length === 0 ? "ไม่มียอดอื่นที่ค้างอยู่" : "ไม่มียอดที่ต้องโอนเพิ่มแล้ว"}>
+              {settlement.awaitingMe.length > 0 && waitingOthers.length === 0
+                ? "รายการที่เหลือรอคุณยืนยันด้านบน"
+                : "ทุกรายการแจ้งโอนครบแล้ว รอผู้รับกดยืนยันตามรายการ"}
+            </Empty>
           ) : (
             view.members.length < 2 ? (
               <Empty title="ยังไม่มีเพื่อนในทริป">เชิญเพื่อนหรือเพิ่มชื่อเพื่อนในแท็บสมาชิก แล้วระบบจะคำนวณยอดให้</Empty>
@@ -394,9 +437,13 @@ function DebtMinimizationDetail({
                 </li>
               ))}
             </ul>
-            {settlement.transfers.length < settlement.minTransfers.length && (
-              <p className="mt-2 text-meta text-muted">
-                ยืนยันรับเงินแล้วบางส่วน คงเหลือโอนอีก <span className="num font-num font-semibold text-ink">{settlement.transfers.length}</span> ครั้ง
+            {settlement.settled > 0 && (
+              <p className="mt-2.5 rounded-md bg-ground px-2.5 py-2 text-meta text-muted">
+                {settlement.transfers.length === 0
+                  ? `ยืนยันรับเงินครบแล้ว (${formatBaht(settlement.settled)} ฿)`
+                  : settlement.transfers.length < settlement.minTransfers.length
+                    ? `ยืนยันรับเงินแล้วบางส่วน (${formatBaht(settlement.settled)} ฿) คงเหลือโอนอีก ${settlement.transfers.length} ครั้ง`
+                    : `มีการโอนที่ยืนยันแล้ว ${formatBaht(settlement.settled)} ฿ ยอดโอนจริงด้านล่างจึงคำนวณใหม่จากยอดคงเหลือล่าสุด`}
               </p>
             )}
           </div>
@@ -638,6 +685,7 @@ function ClaimCoupon({
             <p className="serial mt-1">{no}</p>
             {p.slip ? (
               <div className="mt-2 text-meta">
+                {!canDecide && <p className="mb-0.5 font-medium text-wait">รอ {name(p.to_member)} ยืนยัน</p>}
                 <p className="font-semibold">AI อ่านจากสลิป</p>
                 <p className="text-muted">{slipParts.length ? slipParts.join(" · ") : "อ่านข้อมูลจากสลิปไม่ได้ โปรดตรวจยอดในแอปธนาคาร"}</p>
                 <p className="mt-1 text-meta text-muted">
@@ -645,7 +693,13 @@ function ClaimCoupon({
                 </p>
               </div>
             ) : (
-              <p className="mt-1 text-meta text-muted">แจ้งว่าโอนแล้ว (ไม่มีสลิป)</p>
+              <p className="mt-1 text-meta text-muted">
+                {canDecide ? "แจ้งว่าโอนแล้ว (ไม่มีสลิป)" : (
+                  <>
+                    <span className="font-medium text-wait">รอ {name(p.to_member)} ยืนยัน</span> · แจ้งว่าโอนแล้ว (ไม่มีสลิป)
+                  </>
+                )}
+              </p>
             )}
             {busy && (
               <span className="pointer-events-none absolute inset-0 flex items-center justify-end pr-2" aria-hidden>

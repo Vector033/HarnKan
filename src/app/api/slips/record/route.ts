@@ -27,7 +27,12 @@ export async function POST(req: Request) {
     p_payment: { id: randomUUID(), trip_id: claim.tripId, from_member: claim.from, to_member: claim.to, amount: claim.amount },
     p_slip: claim.slip as unknown as Json,
   });
-  if (error) return json({ error: /not_allowed|not_member/.test(error.message) ? "not_allowed" : "error" }, 403);
+  if (error) {
+    if (/payments_unique_slip_ref|23505/.test(`${error.code ?? ""} ${error.message}`)) {
+      return json({ error: "duplicate_slip" }, 409);
+    }
+    return json({ error: /not_allowed|not_member/.test(error.message) ? "not_allowed" : "error" }, 403);
+  }
   return json({ payment: (data as unknown as { row: Payment }).row }, 200);
 }
 

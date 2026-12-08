@@ -117,14 +117,14 @@ isOneToOne: false
                   ]
                 },"slip_reads": {
                   Row: {
-                    "read_at": string,"user_id": string
+                    "id": string,"read_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "read_at"?: string,"user_id": string
+                    "id"?: string,"read_at"?: string,"user_id": string
                   }
                   Update: {
-                    "read_at"?: string,"user_id"?: string
+                    "id"?: string,"read_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -181,20 +181,14 @@ isOneToOne: false
 "delete_expense":
 { Args: { "p_base_version": number,"p_id": string }; Returns: Json
                            },
-"is_trip_member":
-{ Args: { "t": string }; Returns: boolean
-                           },
 "join_trip":
 { Args: { "p_code": string,"p_member_id"?: string,"p_nickname"?: string }; Returns: Json
                            },
 "merge_guest":
 { Args: { "p_guest": string,"p_user": string }; Returns: number
                            },
-"new_invite_code":
-{ Args: Record<PropertyKey, never>; Returns: string
-                           },
-"note_slip_read":
-{ Args: { "p_limit"?: number }; Returns: undefined
+"note_slip_read_for":
+{ Args: { "p_limit"?: number,"p_user": string }; Returns: undefined
                            },
 "record_payment":
 { Args: { "p_payment": Json }; Returns: Json
@@ -208,15 +202,6 @@ isOneToOne: false
 "remove_member":
 { Args: { "p_member": string }; Returns: undefined
                            },
-"require_creator":
-{ Args: { "t": string }; Returns: undefined
-                           },
-"require_member":
-{ Args: { "t": string }; Returns: undefined
-                           },
-"require_user":
-{ Args: Record<PropertyKey, never>; Returns: string
-                           },
 "rotate_invite":
 { Args: { "p_trip": string }; Returns: string
                            },
@@ -225,9 +210,6 @@ isOneToOne: false
                            },
 "set_trip_locked":
 { Args: { "p_locked": boolean,"p_trip": string }; Returns: undefined
-                           },
-"trip_has_room":
-{ Args: { "t": string }; Returns: boolean
                            },
 "trip_preview":
 { Args: { "p_code": string }; Returns: Json

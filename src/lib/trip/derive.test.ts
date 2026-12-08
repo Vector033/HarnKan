@@ -42,6 +42,20 @@ describe("settlement before/after minimization", () => {
     expect(r.rawPairs).toEqual([{ from: "b", to: "a", amount: 30_000, count: 2 }]);
     expect(r.minTransfers).toEqual([{ from: "b", to: "a", amount: 30_000 }]);
     expect(r.transfers).toEqual([]);
+    expect(r.claiming).toBe(0);
+  });
+
+  it("tracks claiming and unclaimed split amounts for the current member", () => {
+    const view: TripView = {
+      trip: { id: "t1", name: "ทริป", invite_code: "abc", created_by: "u1", created_at: "", locked: false, invite_expires_at: "" },
+      members: [member("a"), member("b")],
+      expenses: [exp("e1", "a", 20_000, { a: 1, b: 1 })],
+      payments: [{ id: "p1", trip_id: "t1", from_member: "b", to_member: "a", amount: 10_000, status: "claimed", source: "manual", slip: null, created_by: null, decided_by: null, created_at: "", decided_at: null }],
+    };
+    const r = settlement(view, "b");
+    expect(r.claiming).toBe(10_000);
+    expect(r.myClaimedOut).toBe(10_000);
+    expect(r.myUnclaimedOut).toBe(0);
   });
 });
 

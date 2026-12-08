@@ -122,20 +122,49 @@ export function PendingMark({ label = "รอส่ง" }: { label?: string }) {
 
 /**
  * How much of the trip is settled, drawn in the coupon's own line language:
- * the dashed track is money not settled yet, the solid ink fill is settled.
+ * the dashed track is money not settled yet, warm amber is claimed and waiting
+ * confirmation, and the solid ink fill is confirmed.
  */
-export function SettleStrip({ settled, total, label = "โอนแล้ว", compact = false }: { settled: number; total: number; label?: string; compact?: boolean }) {
+export function SettleStrip({
+  settled,
+  claiming = 0,
+  total,
+  label = "โอนแล้ว",
+  compact = false,
+}: {
+  settled: number;
+  claiming?: number;
+  total: number;
+  label?: string;
+  compact?: boolean;
+}) {
   const pct = total ? Math.min(100, Math.round((settled / total) * 100)) : 0;
+  const coveredPct = total ? Math.min(100, Math.round(((settled + claiming) / total) * 100)) : 0;
   const done = total > 0 && settled >= total;
+  const allClaimed = !done && total > 0 && settled + claiming >= total;
   return (
     <div>
-      <p className="flex items-baseline justify-between gap-3 text-meta">
-        <span className={`inline-flex min-w-0 items-center gap-1 font-semibold ${done ? "text-ok" : "text-muted"}`}>
+      <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-meta">
+        <span className={`inline-flex min-w-0 items-center gap-1 font-semibold ${done ? "text-ok" : allClaimed ? "text-wait" : "text-muted"}`}>
           {done && <Check className="size-4 shrink-0" strokeWidth={2} aria-hidden />}
-          {done ? (compact ? "โอนครบแล้ว" : "ทุกคนโอนกันครบแล้ว") : label}
+          {done ? (compact ? "โอนครบแล้ว" : "ทุกคนโอนกันครบแล้ว") : allClaimed ? (compact ? "โอนครบ · รอยืนยัน" : "แจ้งโอนครบแล้ว · รอยืนยัน") : label}
         </span>
         <span className={`num font-num tabular-nums shrink-0 whitespace-nowrap text-muted ${done && compact ? "hidden" : ""}`}>
-          <span className="font-semibold text-ink">{formatBaht(settled)}</span> / {formatBaht(total)} ฿
+          {claiming > 0 ? (
+            <>
+              {settled > 0 && (
+                <>
+                  ยืนยัน <span className="font-semibold text-ink">{formatBaht(settled)}</span> ·{" "}
+                </>
+              )}
+              รอตรวจ <span className="font-semibold text-wait">{formatBaht(claiming)}</span>
+              {!allClaimed && <> / {formatBaht(total)}</>} ฿
+            </>
+          ) : (
+            <>
+              <span className="font-semibold text-ink">{formatBaht(settled)}</span> / {formatBaht(total)} ฿
+            </>
+          )}
         </span>
       </p>
       <div
@@ -144,9 +173,18 @@ export function SettleStrip({ settled, total, label = "โอนแล้ว", c
         aria-label={label}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={pct}
+        aria-valuenow={coveredPct}
       >
-        <span className="absolute -inset-y-0.5 -left-0.5 rounded-[3px] bg-ink transition-[width] duration-500 ease-out" style={{ width: `calc(${pct}% + 4px)`, maxWidth: "calc(100% + 4px)", display: pct ? undefined : "none" }} />
+        {claiming > 0 && coveredPct > pct && (
+          <span
+            className="absolute -inset-y-0.5 -left-0.5 rounded-[3px] bg-wait/75 transition-[width] duration-500 ease-out"
+            style={{ width: `calc(${coveredPct}% + 4px)`, maxWidth: "calc(100% + 4px)" }}
+          />
+        )}
+        <span
+          className="absolute -inset-y-0.5 -left-0.5 rounded-[3px] bg-ink transition-[width] duration-500 ease-out"
+          style={{ width: `calc(${pct}% + 4px)`, maxWidth: "calc(100% + 4px)", display: pct ? undefined : "none" }}
+        />
       </div>
     </div>
   );

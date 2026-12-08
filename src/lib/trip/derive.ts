@@ -28,9 +28,14 @@ export interface Settlement {
   /** Minimized transfer plan from expenses alone (before confirmed payments). */
   minTransfers: Transfer[];
   awaitingMe: Payment[];
-  /** Money confirmed as received so far, and what that plus every planned transfer adds up to. */
+  /** Money confirmed as received so far, pending-confirmation claims, and total to settle. */
   settled: number;
+  claiming: number;
   toSettle: number;
+  /** How much of my debt I have already claimed and am waiting for receivers to confirm. */
+  myClaimedOut: number;
+  /** How much of my debt still has not been claimed yet. */
+  myUnclaimedOut: number;
 }
 
 export function settlement(view: TripView, meId: string | null): Settlement {
@@ -65,6 +70,10 @@ export function settlement(view: TripView, meId: string | null): Settlement {
     const mine = claims.filter((p) => p.from_member === t.from && p.to_member === t.to);
     return { ...t, claims: mine, claimedAmount: mine.reduce((s, p) => s + p.amount, 0) };
   });
+  const claiming = transfers.reduce((s, t) => s + Math.min(t.amount, t.claimedAmount), 0);
+  const myOut = meId ? transfers.filter((t) => t.from === meId) : [];
+  const myClaimedOut = myOut.reduce((s, t) => s + Math.min(t.amount, t.claimedAmount), 0);
+  const myUnclaimedOut = myOut.reduce((s, t) => s + Math.max(0, t.amount - t.claimedAmount), 0);
 
   return {
     net,
@@ -75,6 +84,9 @@ export function settlement(view: TripView, meId: string | null): Settlement {
     rawPairs,
     minTransfers,
     awaitingMe: meId ? claims.filter((p) => p.to_member === meId) : [],
+    claiming,
+    myClaimedOut,
+    myUnclaimedOut,
     ...progress(view.payments, transfers),
   };
 }

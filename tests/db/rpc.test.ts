@@ -198,11 +198,21 @@ describe("payments", () => {
   });
 });
 
-describe("note_slip_read", () => {
-  it("rate limits slip reads per user", async () => {
+describe("note_slip_read_for", () => {
+  const admin = () =>
+    createClient<Database>(url, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  it("rate limits slip reads per user and blocks direct client calls", async () => {
     const c = await user();
-    for (let i = 0; i < 3; i++) await rpc(c, "note_slip_read", { p_limit: 3 });
-    await expect(rpc(c, "note_slip_read", { p_limit: 3 })).rejects.toThrow(/rate_limited/);
+    const uid = (await c.auth.getUser()).data.user!.id;
+    await expect(rpc(c, "note_slip_read_for", { p_user: uid, p_limit: 99 })).rejects.toThrow();
+    await expect(rpc(c, "note_slip_read", { p_limit: 99 })).rejects.toThrow();
+    for (let i = 0; i < 3; i++) {
+      const { error } = await admin().rpc("note_slip_read_for", { p_user: uid, p_limit: 3 });
+      expect(error).toBeNull();
+    }
+    const { error: limited } = await admin().rpc("note_slip_read_for", { p_user: uid, p_limit: 3 });
+    expect(limited?.message).toMatch(/rate_limited/);
   });
 });
 
@@ -451,5 +461,82 @@ describe("merge_guest (guest trips into an existing account, 2026-11-14)", () =>
     const accountId = await account();
     const { error } = await admin().rpc("merge_guest", { p_guest: accountId, p_user: guestId });
     expect(error?.message).toMatch(/not_guest/);
+  });
+});
+
+describe("third-pass hardening (2026-12-08)", () => {
+  const admin = () =>
+    createClient<Database>(url, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  async function freshTrip() {
+    const owner = await user();
+    const t = await rpc<{ trip_id: string; member_id: string; invite_code: string }>(owner, "create_trip", {
+      p_name: "ทดสอบรอบสาม",
+      p_nickname: "เจ้าของ",
+    });
+    return { owner, t };
+  }
+
+  it("refuses replaying the same slip referenceHash in a trip while active", async () => {
+    const { owner, t } = await freshTrip();
+    const friend = await user();
+    const f = await rpc<{ member_id: string }>(friend, "join_trip", { p_code: t.invite_code, p_nickname: "เพื่อน" });
+    const friendUid = (await friend.auth.getUser()).data.user!.id;
+    const slip = { amount: 100, referenceHash: "hash-abc-123" };
+
+    const first = await admin().rpc("record_slip_payment", {
+      p_user: friendUid,
+      p_payment: { id: randomUUID(), trip_id: t.trip_id, from_member: f.member_id, to_member: t.member_id, amount: 10000 },
+      p_slip: slip,
+    });
+    expect(first.error).toBeNull();
+
+    const replay = await admin().rpc("record_slip_payment", {
+      p_user: friendUid,
+      p_payment: { id: randomUUID(), trip_id: t.trip_id, from_member: f.member_id, to_member: t.member_id, amount: 10000 },
+      p_slip: slip,
+    });
+    expect(replay.error?.message).toMatch(/payments_unique_slip_ref|duplicate key/);
+
+    // Once rejected by the receiver, the same slip reference can be re-submitted if needed.
+    const paymentId = (first.data as { row: { id: string } }).row.id;
+    await rpc(owner, "decide_payment", { p_id: paymentId, p_decision: "rejected" });
+    const retry = await admin().rpc("record_slip_payment", {
+      p_user: friendUid,
+      p_payment: { id: randomUUID(), trip_id: t.trip_id, from_member: f.member_id, to_member: t.member_id, amount: 10000 },
+      p_slip: slip,
+    });
+    expect(retry.error).toBeNull();
+  });
+
+  it("blocks direct RPC access to internal security definer helpers", async () => {
+    const { t } = await freshTrip();
+    const stranger = await user();
+    await expect(rpc(stranger, "require_creator", { t: t.trip_id })).rejects.toThrow();
+    await expect(rpc(stranger, "require_member", { t: t.trip_id })).rejects.toThrow();
+    await expect(rpc(stranger, "trip_has_room", { t: t.trip_id })).rejects.toThrow();
+    await expect(rpc(stranger, "is_trip_member", { t: t.trip_id })).rejects.toThrow();
+  });
+
+  it("protects a placeholder with a pending claim from edits or deletion by members", async () => {
+    const { owner, t } = await freshTrip();
+    const { data: ph } = await owner.from("members").insert({ trip_id: t.trip_id, nickname: "ต้น" }).select().single();
+    const claimer = await user();
+    await rpc(claimer, "join_trip", { p_code: t.invite_code, p_member_id: ph!.id });
+
+    const { count: updated } = await owner.from("members").update({ nickname: "ชื่ออื่น" }, { count: "exact" }).eq("id", ph!.id);
+    expect(updated).toBe(0);
+    const { count: deleted } = await owner.from("members").delete({ count: "exact" }).eq("id", ph!.id);
+    expect(deleted).toBe(0);
+  });
+
+  it("hides trip_preview from a banned user even with a rotated invite code", async () => {
+    const { owner, t } = await freshTrip();
+    const friend = await user();
+    const f = await rpc<{ member_id: string }>(friend, "join_trip", { p_code: t.invite_code, p_nickname: "เพื่อน" });
+    await rpc(owner, "remove_member", { p_member: f.member_id });
+    const fresh = await rpc<string>(owner, "rotate_invite", { p_trip: t.trip_id });
+    const preview = await rpc<unknown>(friend, "trip_preview", { p_code: fresh });
+    expect(preview).toBeNull();
   });
 });

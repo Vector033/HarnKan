@@ -131,6 +131,10 @@ a {
 }
 
 @layer base {
+  button,
+  a {
+    touch-action: manipulation;
+  }
   h1,
   h2,
   h3 {

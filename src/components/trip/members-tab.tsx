@@ -4,6 +4,7 @@ import { Check, Link2, Lock, LockOpen, RefreshCw, Share2, Trash2, UserMinus, Use
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
+import { formatBaht } from "@/lib/core/money";
 import { promptPayKind } from "@/lib/core/promptpay";
 import type { Settlement } from "@/lib/trip/derive";
 import type { TripState, TripStore } from "@/lib/trip/store";
@@ -28,12 +29,15 @@ export function MembersTab({ state, store, settlement }: { state: TripState; sto
     QRCode.toString(link, { type: "svg", margin: 1, color: { dark: "#14302b" } }).then(setQr);
   }, [link]);
 
+  const hasPlaceholders = view.members.some((m) => !m.user_id);
+
   async function share() {
+    const text = `ชวนเข้าทริป “${view.trip.name}” ในหารกัน 🧾\nกดลิงก์นี้แล้วเลือกชื่อตัวเอง (หรือใส่ชื่อเล่น) เพื่อจดรายจ่ายและดูสรุปยอดโอนด้วยกันได้เลย:`;
     if (navigator.share) {
-      await navigator.share({ title: view.trip.name, text: `เชิญเข้าทริป ${view.trip.name}`, url: link }).catch(() => {});
+      await navigator.share({ title: `ชวนเข้าทริป ${view.trip.name} · หารกัน`, text, url: link }).catch(() => {});
       return;
     }
-    await navigator.clipboard.writeText(link);
+    await navigator.clipboard.writeText(`${text}\n${link}`);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
@@ -57,8 +61,18 @@ export function MembersTab({ state, store, settlement }: { state: TripState; sto
               ? "ทริปนี้ล็อกอยู่ คนใหม่เข้าไม่ได้ แม้มีลิงก์"
               : expired
                 ? "ลิงก์นี้หมดอายุแล้ว สร้างลิงก์ใหม่เพื่อเชิญเพิ่ม"
-                : <>เพื่อนเปิดลิงก์หรือสแกน QR แล้วใส่ชื่อเล่น ลิงก์ใช้ได้ถึง{" "}<span className="num font-num whitespace-nowrap">{new Date(view.trip.invite_expires_at).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}</span></>}
+                : (
+                  <>
+                    ส่งลิงก์หรือให้เพื่อนสแกน QR เข้าทริปได้เลย ไม่ต้องสมัครสมาชิก (ใช้ได้ถึง{" "}
+                    <span className="num font-num whitespace-nowrap">{new Date(view.trip.invite_expires_at).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}</span>)
+                  </>
+                )}
           </p>
+          {!closed && hasPlaceholders && (
+            <p className="mt-1.5 rounded-md bg-ground px-2.5 py-1.5 text-meta text-muted">
+              มีชื่อเพื่อนที่เพิ่มรอไว้แล้ว — บอกเพื่อนให้กดเลือกชื่อตัวเองตอนเข้าลิงก์ จะได้ไม่สร้างชื่อซ้ำครับ
+            </p>
+          )}
         </div>
         <div className={`flex items-center gap-4 px-4 py-4 ${closed ? "opacity-45" : ""}`}>
           <div
@@ -98,9 +112,30 @@ export function MembersTab({ state, store, settlement }: { state: TripState; sto
           สมาชิก {view.members.length} คน
         </h2>
         <ul className="coupon divide-y divide-line">
-          {view.members.map((m) => (
-            <MemberRow key={m.id} m={m} state={state} store={store} net={settlement.net.get(m.id) ?? 0} canRemove={isOwner && m.id !== me?.id} />
-          ))}
+          {view.members.map((m) => {
+            const pendingOut = settlement.transfers
+              .filter((t) => t.from === m.id)
+              .reduce((s, t) => s + Math.min(t.amount, t.claimedAmount), 0);
+            const pendingIn = settlement.transfers
+              .filter((t) => t.to === m.id)
+              .reduce((s, t) => s + Math.min(t.amount, t.claimedAmount), 0);
+            const used =
+              view.expenses.some((e) => e.paid_by === m.id || m.id in e.split) ||
+              view.payments.some((p) => p.from_member === m.id || p.to_member === m.id);
+            return (
+              <MemberRow
+                key={m.id}
+                m={m}
+                state={state}
+                store={store}
+                net={settlement.net.get(m.id) ?? 0}
+                pendingOut={pendingOut}
+                pendingIn={pendingIn}
+                used={used}
+                canRemove={isOwner && m.id !== me?.id}
+              />
+            );
+          })}
         </ul>
         <label className="label mt-4" htmlFor="new-member">
           เพิ่มชื่อเพื่อน
@@ -249,12 +284,18 @@ function MemberRow({
   state,
   store,
   net,
+  pendingOut,
+  pendingIn,
+  used,
   canRemove,
 }: {
   m: Member & { pending?: boolean };
   state: TripState;
   store: TripStore;
   net: number;
+  pendingOut: number;
+  pendingIn: number;
+  used: boolean;
   canRemove: boolean;
 }) {
   const members = state.view!.members;
@@ -284,16 +325,32 @@ function MemberRow({
                 : "ยังไม่ได้ใส่พร้อมเพย์"
               : m.pending_user_id
                 ? "รอเจ้าของทริปยืนยัน"
-                : "ยังไม่ได้เข้าทริป"}
+                : used
+                  ? "ยังไม่ได้เข้าทริป"
+                  : "ยังไม่ได้เข้าทริป · ยังไม่มีรายการ"}
           </span>
         </span>
         <span className="text-right">
           {net === 0 ? (
             <span className="text-meta text-muted">ไม่มียอดค้าง</span>
+          ) : net < 0 && pendingOut >= Math.abs(net) ? (
+            <>
+              <span className="block text-meta font-medium text-wait">รอยืนยัน</span>
+              <Baht satang={Math.abs(net)} className="text-body font-semibold text-wait" />
+            </>
+          ) : net < 0 && pendingOut > 0 ? (
+            <>
+              <span className="block text-meta text-muted">ต้องโอนอีก</span>
+              <Baht satang={Math.abs(net) - pendingOut} className="text-body font-semibold" />
+              <span className="num font-num block text-meta text-wait">รอยืนยัน {formatBaht(pendingOut)}</span>
+            </>
           ) : (
             <>
               <span className="block text-meta text-muted">{net > 0 ? "ได้คืน" : "ต้องโอน"}</span>
               <Baht satang={Math.abs(net)} className="text-body font-semibold" />
+              {net > 0 && pendingIn > 0 && (
+                <span className="num font-num block text-meta text-wait">รอรับยืนยัน {formatBaht(pendingIn)}</span>
+              )}
             </>
           )}
         </span>

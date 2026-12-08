@@ -18,6 +18,11 @@ const kanit = Kanit({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : "https://harnkan-ten.vercel.app",
+  ),
   title: { default: "หารกัน", template: "%s · หารกัน" },
   description: "หารค่าทริปกับเพื่อนแบบเห็นพร้อมกัน สรุปยอดโอนน้อยที่สุด พร้อม QR พร้อมเพย์",
   applicationName: "หารกัน",

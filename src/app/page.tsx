@@ -12,11 +12,21 @@ import { playStampThud } from "@/lib/sound";
 import { settlement } from "@/lib/trip/derive";
 import { ensureUser, supabase } from "@/lib/supabase/client";
 import { allSnapshots } from "@/lib/trip/idb";
+import type { Expense, Member, Payment } from "@/lib/trip/types";
 
 interface TripItem {
   id: string;
   name: string;
   created_at: string;
+}
+
+interface TripProgress {
+  settled: number;
+  claiming: number;
+  toSettle: number;
+  awaitingCount: number;
+  myUnclaimedOut: number;
+  myClaimedOut: number;
 }
 
 const QUICK_TRIPS = ["หมูกระทะเย็นนี้", "เที่ยวทะเลเสาร์อาทิตย์", "คาเฟ่กับแก๊ง", "หารค่าห้องพัก"];
@@ -34,8 +44,8 @@ export default function Home() {
   const [nickname, setNickname] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Trips opened on this device carry their data, so their coupon can show how settled they are.
-  const [settled, setSettled] = useState<Map<string, { settled: number; toSettle: number }>>(new Map());
+  // Trips opened on this device carry their data; cloud trips also fetch their summary so new devices stay up to date.
+  const [settled, setSettled] = useState<Map<string, TripProgress>>(new Map());
 
   useEffect(() => {
     let cancelled = false;
@@ -46,21 +56,55 @@ export default function Home() {
       if (!cancelled) {
         setTrips(sortTrips(cached));
         setSettled(new Map(snaps.map((s) => {
-          const r = settlement(s, null);
-          return [s.trip.id, { settled: r.settled, toSettle: r.toSettle }];
+          const meId = s.members.find((m) => m.user_id === s.userId)?.id ?? null;
+          const r = settlement(s, meId);
+          return [s.trip.id, { settled: r.settled, claiming: r.claiming, toSettle: r.toSettle, awaitingCount: r.awaitingMe.length, myUnclaimedOut: r.myUnclaimedOut, myClaimedOut: r.myClaimedOut }];
         })));
       }
       const user = await ensureUser();
       if (!user) return;
-      const { data } = await supabase().from("trips").select("id,name,created_at");
+      const sb = supabase();
+      const { data } = await sb.from("trips").select("id,name,created_at");
       if (!cancelled && data) setTrips(sortTrips(data));
+      const ids = (data ?? []).map((t) => t.id);
       // The nickname from settings, else the one used in an earlier trip.
-      const [{ data: p }, { data: me }] = await Promise.all([
-        supabase().from("profiles").select("nickname").maybeSingle(),
-        supabase().from("members").select("nickname").eq("user_id", user).limit(1),
+      const [{ data: p }, { data: me }, msRes, esRes, psRes] = await Promise.all([
+        sb.from("profiles").select("nickname").maybeSingle(),
+        sb.from("members").select("nickname").eq("user_id", user).limit(1),
+        ids.length ? sb.from("members").select("*").in("trip_id", ids) : Promise.resolve({ data: [] as Member[] }),
+        ids.length ? sb.from("expenses").select("*").in("trip_id", ids).eq("deleted", false) : Promise.resolve({ data: [] as Expense[] }),
+        ids.length ? sb.from("payments").select("*").in("trip_id", ids) : Promise.resolve({ data: [] as Payment[] }),
       ]);
       const known = p?.nickname ?? me?.[0]?.nickname;
       if (!cancelled && known) setNickname((n) => n || known);
+      if (!cancelled && data?.length) {
+        const ms = (msRes.data ?? []) as Member[];
+        const es = (esRes.data ?? []) as unknown as Expense[];
+        const ps = (psRes.data ?? []) as unknown as Payment[];
+        const next = new Map<string, TripProgress>();
+        for (const t of data) {
+          const tripMembers = ms.filter((m) => m.trip_id === t.id);
+          const meId = tripMembers.find((m) => m.user_id === user)?.id ?? null;
+          const r = settlement(
+            {
+              trip: { ...t, invite_code: "", created_by: "", locked: false, invite_expires_at: "" },
+              members: tripMembers,
+              expenses: es.filter((e) => e.trip_id === t.id),
+              payments: ps.filter((pay) => pay.trip_id === t.id),
+            },
+            meId,
+          );
+          next.set(t.id, {
+            settled: r.settled,
+            claiming: r.claiming,
+            toSettle: r.toSettle,
+            awaitingCount: r.awaitingMe.length,
+            myUnclaimedOut: r.myUnclaimedOut,
+            myClaimedOut: r.myClaimedOut,
+          });
+        }
+        setSettled(next);
+      }
     })();
     return () => {
       cancelled = true;
@@ -226,28 +270,44 @@ export default function Home() {
             <p className="text-body text-muted">ยังไม่มีทริป สร้างทริปใหม่ หรือเปิดลิงก์ที่เพื่อนส่งมา</p>
           ) : (
             <ul className="space-y-2">
-              {trips.map((t) => (
-                <li key={t.id}>
-                  <Link href={`/t/${t.id}`} data-testid="trip-link" className="coupon coupon-press flex min-h-16 items-stretch hover:ring-1 hover:ring-ink/25" title={t.name}>
-                    <span className="min-w-0 flex-1 px-4 py-3.5">
-                      <span className="line-clamp-2 break-words text-body font-semibold leading-snug">{t.name}</span>
-                      <span className="block text-meta text-muted">
-                        สร้างเมื่อ <span className="num font-num">{new Date(t.created_at).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" })}</span>
-                      </span>
-                      {(settled.get(t.id)?.toSettle ?? 0) > 0 && (
-                        <span className="mt-2 block">
-                          <SettleStrip settled={settled.get(t.id)!.settled} total={settled.get(t.id)!.toSettle} compact />
+              {trips.map((t) => {
+                const s = settled.get(t.id);
+                return (
+                  <li key={t.id}>
+                    <Link href={`/t/${t.id}`} data-testid="trip-link" className="coupon coupon-press flex min-h-16 items-stretch hover:ring-1 hover:ring-ink/25" title={t.name}>
+                      <span className="min-w-0 flex-1 px-4 py-3.5">
+                        <span className="line-clamp-2 break-words text-body font-semibold leading-snug">{t.name}</span>
+                        <span className="block text-meta text-muted">
+                          สร้างเมื่อ <span className="num font-num">{new Date(t.created_at).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" })}</span>
                         </span>
-                      )}
-                    </span>
-                    <span className="perf-y perf-notch relative flex items-center gap-2 px-3.5">
-                      <span className="halftone-stub absolute inset-y-0 left-0 w-10" aria-hidden />
-                      <span className="serial relative">{tripSerial(t.id)}</span>
-                      <ChevronRight className="relative size-5 text-muted" strokeWidth={1.75} aria-hidden />
-                    </span>
-                  </Link>
-                </li>
-              ))}
+                        {s && s.awaitingCount > 0 ? (
+                          <span className="chip mt-2 border border-wait/35 bg-wait-soft text-wait">
+                            รอคุณยืนยันรับเงิน <span className="num font-num">{s.awaitingCount}</span> รายการ
+                          </span>
+                        ) : s && s.myUnclaimedOut > 0 ? (
+                          <span className="chip mt-2 border border-ink/20 bg-ground text-ink">
+                            คุณต้องโอน <span className="num font-num font-semibold">{formatBaht(s.myUnclaimedOut)} ฿</span>
+                          </span>
+                        ) : s && s.myClaimedOut > 0 ? (
+                          <span className="chip mt-2 border border-wait/35 bg-wait-soft text-wait">
+                            แจ้งโอนแล้ว <span className="num font-num">{formatBaht(s.myClaimedOut)} ฿</span> · รอเพื่อนยืนยัน
+                          </span>
+                        ) : null}
+                        {s && s.toSettle > 0 && (
+                          <span className="mt-2 block">
+                            <SettleStrip settled={s.settled} claiming={s.claiming} total={s.toSettle} compact />
+                          </span>
+                        )}
+                      </span>
+                      <span className="perf-y perf-notch relative flex items-center gap-2 px-3.5">
+                        <span className="halftone-stub absolute inset-y-0 left-0 w-10" aria-hidden />
+                        <span className="serial relative">{tripSerial(t.id)}</span>
+                        <ChevronRight className="relative size-5 text-muted" strokeWidth={1.75} aria-hidden />
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>

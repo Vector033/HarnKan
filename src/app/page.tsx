@@ -117,7 +117,7 @@ export default function Home() {
     setError(null);
     const user = await ensureUser();
     if (!user) {
-      setError("ต้องเชื่อมต่ออินเทอร์เน็ตเพื่อสร้างทริป");
+      setError("เชื่อมต่ออินเทอร์เน็ตหรือฐานข้อมูลไม่ได้ชั่วคราว");
       setBusy(false);
       return;
     }
@@ -125,10 +125,10 @@ export default function Home() {
     if (error) {
       setError(
         /rate_limited/.test(error.message)
-          ? "วันนี้สร้างทริปครบจำนวนแล้ว โปรดลองใหม่พรุ่งนี้"
+          ? "วันนี้สร้างทริปครบจำนวนแล้ว ลองใหม่พรุ่งนี้"
           : error.code
-            ? "สร้างทริปไม่สำเร็จ โปรดลองอีกครั้ง"
-            : "ต้องเชื่อมต่ออินเทอร์เน็ตเพื่อสร้างทริป",
+            ? "สร้างทริปไม่สำเร็จ ลองกดใหม่อีกครั้ง"
+            : "เชื่อมต่ออินเทอร์เน็ตหรือฐานข้อมูลไม่ได้ชั่วคราว",
       );
       setBusy(false);
       return;
@@ -172,6 +172,16 @@ export default function Home() {
             ไม่ต้องทวงเพื่อนให้เกรงใจ ไม่ต้องคิดเลขเอง สรุปยอดโอน<span className="whitespace-nowrap">ให้น้อยครั้งที่สุด</span>{" "}
             พร้อม <span className="whitespace-nowrap">QR พร้อมเพย์</span>
           </p>
+          <div className="mt-4">
+            <Link
+              href="/demo"
+              data-testid="demo-cta"
+              className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-t1/40 bg-white/10 px-4 py-2.5 text-body font-semibold text-white transition-colors duration-150 hover:bg-white/15 active:scale-[0.98]"
+            >
+              <span>ลองเล่นทริปตัวอย่าง</span>
+              <ChevronRight className="size-4 shrink-0 text-t1" strokeWidth={2} aria-hidden />
+            </Link>
+          </div>
           <div className={showMobileDemo ? "block" : "hidden lg:block"}>
             <ExampleCoupon />
           </div>
@@ -206,6 +216,7 @@ export default function Home() {
                 required
                 maxLength={80}
                 autoComplete="off"
+                enterKeyHint="next"
                 placeholder="เช่น เชียงดาว ปีใหม่"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -237,16 +248,26 @@ export default function Home() {
                 required
                 maxLength={30}
                 autoComplete="nickname"
+                enterKeyHint="done"
                 placeholder="ชื่อที่เพื่อนเรียก"
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
               />
             </div>
             {error && (
-              <p className="flex items-start gap-2 rounded-lg bg-owe-soft px-3.5 py-2.5 text-body text-owe" role="alert">
-                <TriangleAlert className="mt-0.5 size-5 shrink-0" strokeWidth={1.75} aria-hidden />
-                <span>{error}</span>
-              </p>
+              <div className="space-y-1.5 rounded-lg bg-owe-soft px-3.5 py-2.5 text-body text-owe" role="alert">
+                <p className="flex items-start gap-2">
+                  <TriangleAlert className="mt-0.5 size-5 shrink-0" strokeWidth={1.75} aria-hidden />
+                  <span>{error}</span>
+                </p>
+                {!/ครบจำนวน/.test(error) && (
+                  <p className="pl-7 text-meta">
+                    <Link href="/demo" className="font-semibold underline">
+                      ลองเล่นทริปตัวอย่างแบบไม่ต้องต่อเน็ต
+                    </Link>
+                  </p>
+                )}
+              </div>
             )}
             <button className="btn-primary w-full" disabled={busy || !name.trim() || !nickname.trim()}>
               {busy ? "กำลังสร้าง…" : "สร้างทริป"}

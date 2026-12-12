@@ -7,16 +7,16 @@ import { useEffect, useState } from "react";
 import { formatBaht } from "@/lib/core/money";
 import { promptPayKind } from "@/lib/core/promptpay";
 import type { Settlement } from "@/lib/trip/derive";
-import type { TripState, TripStore } from "@/lib/trip/store";
+import type { TripController, TripState } from "@/lib/trip/store";
 import type { Member } from "@/lib/trip/types";
-import { Baht, MemberTile, PendingMark, memberTint } from "../ui";
+import { Baht, MemberTile, PendingMark, memberTint, useOrigin } from "../ui";
 
-export function MembersTab({ state, store, settlement }: { state: TripState; store: TripStore; settlement: Settlement }) {
+export function MembersTab({ state, store, settlement }: { state: TripState; store: TripController; settlement: Settlement }) {
   const view = state.view!;
   const me = state.me;
   const isOwner = view.trip.created_by === state.userId;
-  // Only rendered in the browser (the trip loads client-side), so location is available.
-  const link = `${location.origin}/join/${view.trip.invite_code}`;
+  const origin = useOrigin();
+  const link = `${origin}/join/${view.trip.invite_code}`;
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [newName, setNewName] = useState("");
@@ -144,6 +144,7 @@ export function MembersTab({ state, store, settlement }: { state: TripState; sto
           <input
             id="new-member"
             className="input"
+            enterKeyHint="send"
             placeholder="ชื่อเพื่อนที่ยังไม่ได้เข้าทริป"
             maxLength={30}
             value={newName}
@@ -161,7 +162,7 @@ export function MembersTab({ state, store, settlement }: { state: TripState; sto
   );
 }
 
-function OwnerControls({ state, store }: { state: TripState; store: TripStore }) {
+function OwnerControls({ state, store }: { state: TripState; store: TripController }) {
   const trip = state.view!.trip;
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -173,11 +174,11 @@ function OwnerControls({ state, store }: { state: TripState; store: TripStore })
     setBusy("delete");
     const err = await store.deleteTrip();
     setBusy(null);
-    if (err) setMsg(err === "offline" ? "ต้องเชื่อมต่ออินเทอร์เน็ตก่อน" : "ลบทริปไม่สำเร็จ");
+    if (err) setMsg(err === "offline" ? "ต้องเชื่อมต่ออินเทอร์เน็ตก่อน" : err === "not_creator" ? "ลบทริปไม่สำเร็จ" : err);
     else router.replace("/");
   }
 
-  async function run(key: string, fn: Parameters<TripStore["admin"]>[0], args: Record<string, unknown>, done: string) {
+  async function run(key: string, fn: Parameters<TripController["admin"]>[0], args: Record<string, unknown>, done: string) {
     setBusy(key);
     setMsg(null);
     const err = await store.admin(fn, args);
@@ -244,7 +245,7 @@ function OwnerControls({ state, store }: { state: TripState; store: TripStore })
   );
 }
 
-function ClaimRequest({ m, state, store }: { m: Member; state: TripState; store: TripStore }) {
+function ClaimRequest({ m, state, store }: { m: Member; state: TripState; store: TripController }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   async function decide(accept: boolean) {
@@ -291,7 +292,7 @@ function MemberRow({
 }: {
   m: Member & { pending?: boolean };
   state: TripState;
-  store: TripStore;
+  store: TripController;
   net: number;
   pendingOut: number;
   pendingIn: number;
@@ -383,7 +384,7 @@ function MemberRow({
   );
 }
 
-function MyProfile({ state, store }: { state: TripState; store: TripStore }) {
+function MyProfile({ state, store }: { state: TripState; store: TripController }) {
   const me = state.me!;
   const [promptpay, setPromptpay] = useState(me.promptpay_id ?? "");
   const [payee, setPayee] = useState(me.payee_name ?? "");
@@ -414,6 +415,7 @@ function MyProfile({ state, store }: { state: TripState; store: TripStore }) {
           className="input num"
           inputMode="numeric"
           autoComplete="tel"
+          enterKeyHint="next"
           placeholder="08x-xxx-xxxx"
           value={promptpay}
           aria-invalid={!valid}
@@ -430,6 +432,7 @@ function MyProfile({ state, store }: { state: TripState; store: TripStore }) {
         <input
           id="payee"
           className="input"
+          enterKeyHint="done"
           placeholder="เช่น ณวัฒน์ ว."
           maxLength={80}
           value={payee}

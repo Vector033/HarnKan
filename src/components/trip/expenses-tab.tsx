@@ -6,7 +6,7 @@ import { formatBaht } from "@/lib/core/money";
 import { shares } from "@/lib/core/split";
 import type { Settlement } from "@/lib/trip/derive";
 import type { Pending } from "@/lib/trip/outbox";
-import type { TripState, TripStore } from "@/lib/trip/store";
+import type { TripController, TripState } from "@/lib/trip/store";
 import type { Expense } from "@/lib/trip/types";
 import { Baht, Empty, MemberTile, PendingMark, memberTint } from "../ui";
 import { ExpenseSheet } from "./expense-sheet";
@@ -32,7 +32,7 @@ export function ExpensesTab({
   onOpenSettle,
 }: {
   state: TripState;
-  store: TripStore;
+  store: TripController;
   settlement: Settlement;
   onOpenSettle: () => void;
 }) {

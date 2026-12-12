@@ -1,11 +1,11 @@
 "use client";
 
-import type { TripState, TripStore } from "@/lib/trip/store";
+import type { TripController, TripState } from "@/lib/trip/store";
 import type { Conflict, ExpenseDraft } from "@/lib/trip/types";
 import { Baht, Sheet } from "../ui";
 
 /** Shows both versions when a queued edit lost a race, and lets the user pick one. */
-export function ConflictSheet({ conflict, state, store }: { conflict: Conflict; state: TripState; store: TripStore }) {
+export function ConflictSheet({ conflict, state, store }: { conflict: Conflict; state: TripState; store: TripController }) {
   const names = new Map(state.view!.members.map((m) => [m.id, m.nickname]));
   const theirsBy = state.view!.members.find((m) => m.user_id === conflict.theirs.updated_by)?.nickname ?? "สมาชิกอีกคน";
   const { theirs, mine } = conflict;

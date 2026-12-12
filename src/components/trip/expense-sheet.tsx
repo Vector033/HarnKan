@@ -4,7 +4,7 @@ import { Check, Trash2, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { formatBaht, parseBaht } from "@/lib/core/money";
 import { shares, validateSplit, type Split, type SplitMode } from "@/lib/core/split";
-import type { TripState, TripStore } from "@/lib/trip/store";
+import type { TripController, TripState } from "@/lib/trip/store";
 import { expectedVersion, type Pending } from "@/lib/trip/outbox";
 import type { Expense, ExpenseDraft } from "@/lib/trip/types";
 import { Baht, MemberTile, Sheet, memberTint } from "../ui";
@@ -31,7 +31,7 @@ export function ExpenseSheet({
 }: {
   initial: Pending<Expense> | null;
   state: TripState;
-  store: TripStore;
+  store: TripController;
   onClose: () => void;
 }) {
   const view = state.view!;
@@ -185,6 +185,7 @@ export function ExpenseSheet({
             id="title"
             className="input"
             maxLength={80}
+            enterKeyHint="next"
             placeholder="เช่น ค่าที่พัก หมูกระทะ"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -200,6 +201,7 @@ export function ExpenseSheet({
               id="amount"
               className="input num font-num text-body"
               inputMode="decimal"
+              enterKeyHint="done"
               placeholder="0.00"
               value={amountText}
               aria-invalid={amountInvalid || amountTooBig}
@@ -310,6 +312,7 @@ export function ExpenseSheet({
                       aria-label={`${mode === "weights" ? "สัดส่วน" : "ยอด"}ของ ${m.nickname}`}
                       className="input num font-num w-20 shrink-0 text-right min-[400px]:w-24"
                       inputMode="decimal"
+                      enterKeyHint="done"
                       placeholder="0"
                       value={mode === "weights" ? weights[m.id] : exact[m.id]}
                       onChange={(e) =>

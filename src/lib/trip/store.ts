@@ -26,6 +26,8 @@ export interface TripState {
   lastSyncedAt: string | null;
 }
 
+export type TripController = Pick<TripStore, "do" | "refresh" | "dismissConflict" | "dismissError" | "admin" | "deleteTrip">;
+
 const RETRY_MS = 15_000;
 
 type RpcResult<T> = { status: "ok" | "exists" | "conflict"; row: T };

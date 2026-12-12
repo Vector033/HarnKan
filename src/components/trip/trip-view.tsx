@@ -2,9 +2,9 @@
 
 import { ArrowLeftRight, ChevronLeft, Clock, CloudOff, ReceiptText, Settings, TriangleAlert, Users, X } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { settlement } from "@/lib/trip/derive";
-import { useTrip, type TripState } from "@/lib/trip/store";
+import { useTrip, type TripController, type TripState } from "@/lib/trip/store";
 import { InkBandWatermark } from "../ui";
 import { ConflictSheet } from "./conflict-sheet";
 import { ExpensesTab, tripSerial } from "./expenses-tab";
@@ -35,6 +35,20 @@ function useHeaderHeight() {
 
 export function TripView({ tripId }: { tripId: string }) {
   const [state, store] = useTrip(tripId);
+  return <TripWorkspace state={state} store={store} />;
+}
+
+export function TripWorkspace({
+  state,
+  store,
+  demoBanner,
+  demoMode = false,
+}: {
+  state: TripState;
+  store: TripController;
+  demoBanner?: ReactNode;
+  demoMode?: boolean;
+}) {
   const [tab, setTab] = useState<Tab>("expenses");
   const headerRef = useHeaderHeight();
   const s = useMemo(() => (state.view ? settlement(state.view, state.me?.id ?? null) : null), [state.view, state.me]);
@@ -75,11 +89,12 @@ export function TripView({ tripId }: { tripId: string }) {
   const left = tab === "settle" ? "expenses" : tab;
 
   const expenses = <ExpensesTab state={state} store={store} settlement={s} onOpenSettle={() => setTab("settle")} />;
-  const settle = <SettleTab state={state} store={store} settlement={s} />;
+  const settle = <SettleTab state={state} store={store} settlement={s} demoMode={demoMode} />;
   const members = <MembersTab state={state} store={store} settlement={s} />;
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-lg flex-col lg:max-w-none">
+      {demoBanner}
       <header ref={headerRef} className="ink-band sticky top-0 z-20 border-b border-t1/15 bg-ink pb-4 pt-[max(0.75rem,env(safe-area-inset-top))] text-white lg:pb-0">
         <InkBandWatermark variant="bar" />
         <div className="relative z-10 flex items-center gap-1 px-4 lg:mx-auto lg:max-w-6xl lg:gap-3 lg:px-8">
@@ -99,7 +114,7 @@ export function TripView({ tripId }: { tripId: string }) {
               </span>
             </p>
           </div>
-          <SyncStatus state={state} />
+          <SyncStatus state={state} demoMode={demoMode} />
           <Link href="/settings" className="-mr-3 grid size-12 shrink-0 place-items-center rounded-lg text-on-ink-muted hover:bg-white/10 hover:text-white" aria-label="ตั้งค่า" data-testid="settings-link">
             <Settings className="size-6" strokeWidth={1.75} aria-hidden />
           </Link>
@@ -170,8 +185,14 @@ export function TripView({ tripId }: { tripId: string }) {
   );
 }
 
-function SyncStatus({ state }: { state: TripState }) {
+function SyncStatus({ state, demoMode }: { state: TripState; demoMode?: boolean }) {
   const base = "chip shrink-0 text-meta";
+  if (demoMode)
+    return (
+      <span className={`${base} paper-tint bg-t1 text-ink`} role="status">
+        ตัวอย่าง
+      </span>
+    );
   if (!state.online)
     return (
       <span className={`${base} bg-white/12 text-white`} role="status">

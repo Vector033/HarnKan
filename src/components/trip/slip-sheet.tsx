@@ -5,18 +5,20 @@ import { useEffect, useRef, useState } from "react";
 import type { SlipResponse } from "@/app/api/slips/route";
 import { formatBaht } from "@/lib/core/money";
 import type { PlannedTransfer } from "@/lib/trip/derive";
-import type { TripState, TripStore } from "@/lib/trip/store";
+import type { TripController, TripState } from "@/lib/trip/store";
 import { Sheet } from "../ui";
 
 export function SlipSheet({
   transfer,
   state,
   store,
+  demoMode = false,
   onClose,
 }: {
   transfer: PlannedTransfer;
   state: TripState;
-  store: TripStore;
+  store: TripController;
+  demoMode?: boolean;
   onClose: () => void;
 }) {
   const view = state.view!;
@@ -51,7 +53,64 @@ export function SlipSheet({
     setPreviewOk(true);
   }
 
+  async function simulateDemoScan(file?: File) {
+    if (file) setLocalPreview(file);
+    setPhase("reading");
+    setError(null);
+    await new Promise((r) => setTimeout(r, 350));
+    const now = new Date().toISOString();
+    const summary = {
+      amount: owed / 100,
+      dateTime: now,
+      receiverName: to.payee_name ?? to.nickname,
+      receiverLast4: to.promptpay_id?.slice(-4) ?? null,
+      bank: "KBANK",
+      referenceHash: `demo-${Date.now()}`,
+      confidence: 0.96,
+      reasons: [],
+    };
+    const paymentId = crypto.randomUUID();
+    await store.do({
+      kind: "record_payment",
+      payment: {
+        id: paymentId,
+        trip_id: view.trip.id,
+        from_member: transfer.from,
+        to_member: transfer.to,
+        amount: owed,
+        source: "slip",
+        slip: summary,
+      },
+    });
+    setResult({
+      summary,
+      match: {
+        auto: true,
+        checks: { amount: "match", time: "match", receiver: "match", duplicate: false },
+        reasons: [],
+        toMemberId: transfer.to,
+      },
+      payment: {
+        id: paymentId,
+        trip_id: view.trip.id,
+        from_member: transfer.from,
+        to_member: transfer.to,
+        amount: owed,
+        status: "claimed",
+        source: "slip",
+        slip: summary,
+        created_by: state.userId,
+        decided_by: null,
+        created_at: now,
+        decided_at: null,
+      },
+      claimToken: null,
+    });
+    setPhase("done");
+  }
+
   async function upload(file: File) {
+    if (demoMode) return simulateDemoScan(file);
     setLocalPreview(file);
     setPhase("reading");
     setError(null);
@@ -141,10 +200,15 @@ export function SlipSheet({
               onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
             />
           </label>
+          {demoMode && (
+            <button type="button" className="btn w-full" onClick={() => void simulateDemoScan()} data-testid="demo-slip-scan">
+              <ReceiptText className="size-5" strokeWidth={1.75} aria-hidden /> จำลองสแกนสลิปตัวอย่าง
+            </button>
+          )}
           <div className="flex gap-2.5 rounded-lg bg-paper px-3.5 py-3 text-meta text-muted ring-1 ring-line">
             <ShieldCheck className="mt-0.5 size-5 shrink-0 text-ok" strokeWidth={1.75} aria-hidden />
             <p>
-              รูปสลิปถูกอ่านแล้วลบทันที ไม่มีการเก็บรูปไว้ <span className="whitespace-nowrap">เก็บเพียงยอดเงิน</span> เวลา ชื่อย่อผู้รับ และเลขบัญชี{" "}
+              รูปสลิปส่งให้ AI อ่านแล้วลบทันที ไม่มีการเก็บรูปไว้ <span className="whitespace-nowrap">เก็บเพียงยอดเงิน</span> เวลา ชื่อย่อผู้รับ และเลขบัญชี{" "}
               <span className="whitespace-nowrap">4 หลักท้าย</span> · ระบบไม่ได้ตรวจสอบสลิปกับธนาคาร
             </p>
           </div>

@@ -7,9 +7,9 @@ import { maskPromptPay } from "@/lib/core/promptpay";
 import { playStampThud, useStampSound } from "@/lib/sound";
 import { settlementText, type PlannedTransfer, type Settlement } from "@/lib/trip/derive";
 import type { Pending } from "@/lib/trip/outbox";
-import type { TripState, TripStore } from "@/lib/trip/store";
+import type { TripController, TripState } from "@/lib/trip/store";
 import type { Member, Payment } from "@/lib/trip/types";
-import { Baht, Empty, MemberTile, PendingMark, SettleStrip, memberTint } from "../ui";
+import { Baht, Empty, MemberTile, PendingMark, SettleStrip, memberTint, useOrigin } from "../ui";
 import { couponNo } from "./expenses-tab";
 import { QrSheet } from "./qr-sheet";
 import { SlipSheet } from "./slip-sheet";
@@ -19,7 +19,17 @@ const STAMP_MS = 480;
 const TEAR_MS = 300;
 const FOLD_MS = 200;
 
-export function SettleTab({ state, store, settlement }: { state: TripState; store: TripStore; settlement: Settlement }) {
+export function SettleTab({
+  state,
+  store,
+  settlement,
+  demoMode = false,
+}: {
+  state: TripState;
+  store: TripController;
+  settlement: Settlement;
+  demoMode?: boolean;
+}) {
   const view = state.view!;
   const me = state.me;
   const byId = new Map(view.members.map((m) => [m.id, m]));
@@ -27,6 +37,7 @@ export function SettleTab({ state, store, settlement }: { state: TripState; stor
   const [qr, setQr] = useState<PlannedTransfer | null>(null);
   const [slip, setSlip] = useState<PlannedTransfer | null>(null);
   const [soundOn, setSoundOn] = useStampSound();
+  const origin = useOrigin();
   const myNet = me ? (settlement.net.get(me.id) ?? 0) : 0;
   const tripCreator = view.trip.created_by === state.userId;
 
@@ -227,7 +238,14 @@ export function SettleTab({ state, store, settlement }: { state: TripState; stor
       </section>
 
       {settlement.total > 0 && view.members.length > 1 && (
-        <ShareSummary text={settlementText(view.trip.name, settlement.transfers, name, `${location.origin}/t/${view.trip.id}`)} />
+        <ShareSummary
+          text={settlementText(
+            view.trip.name,
+            settlement.transfers,
+            name,
+            `${origin}${demoMode ? "/demo" : `/t/${view.trip.id}`}`,
+          )}
+        />
       )}
 
       {waitingOthers.length > 0 && (
@@ -323,7 +341,7 @@ export function SettleTab({ state, store, settlement }: { state: TripState; stor
           }}
         />
       )}
-      {slip && <SlipSheet transfer={slip} state={state} store={store} onClose={() => setSlip(null)} />}
+      {slip && <SlipSheet transfer={slip} state={state} store={store} demoMode={demoMode} onClose={() => setSlip(null)} />}
     </div>
   );
 }
@@ -630,7 +648,7 @@ function ClaimCoupon({
   members: Member[];
   canDecide?: boolean;
   canCancel?: boolean;
-  store: TripStore;
+  store: TripController;
 }) {
   const [stage, setStage] = useState<"idle" | "stamp" | "tear" | "fold">("idle");
   const [confirmReject, setConfirmReject] = useState(false);

@@ -59,7 +59,7 @@ test("friends see each other's expenses live and get a minimal settlement", asyn
   // B says they paid; A confirms; both end square.
   await b.page.getByRole("button", { name: "โอนแล้ว (ไม่มีสลิป)" }).click();
   await expect(b.page.getByText(/รอ เอ ยืนยัน/)).toBeVisible();
-  await a.page.getByRole("button", { name: /สรุปยอด/ }).click();
+  await a.page.getByRole("navigation", { name: "ส่วนของทริป" }).getByRole("button", { name: /สรุปยอด/ }).click();
   await a.page.getByTestId("confirm-payment").click();
   await expect(a.page.getByText("ทุกคนโอนกันครบแล้ว")).toBeVisible();
   await expect(b.page.getByText("ทุกคนโอนกันครบแล้ว")).toBeVisible();
@@ -208,7 +208,7 @@ test("a matching slip ticks the payment and the receiver confirms", async ({ bro
   await expect(b.page.getByTestId("slip-result")).toContainText("บันทึกว่าโอนแล้ว");
   await b.page.getByRole("button", { name: "เสร็จ" }).click();
 
-  await a.page.getByRole("button", { name: /สรุปยอด/ }).click();
+  await a.page.getByRole("navigation", { name: "ส่วนของทริป" }).getByRole("button", { name: /สรุปยอด/ }).click();
   await expect(a.page.getByTestId("claim")).toContainText("AI อ่านจากสลิป");
   await a.page.getByTestId("confirm-payment").click();
   await expect(b.page.getByText("ทุกคนโอนกันครบแล้ว")).toBeVisible();

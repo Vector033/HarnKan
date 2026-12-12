@@ -1,11 +1,18 @@
 "use client";
 
 import { Check, Ticket, X } from "lucide-react";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { formatBaht } from "@/lib/core/money";
 
 const TINTS = ["--color-t0", "--color-t1", "--color-t2", "--color-t3", "--color-t4", "--color-t5"];
+
+const noopSubscribe = () => () => {};
+
+/** Hydration-safe origin: returns "" on SSR and `location.origin` on the client. */
+export function useOrigin() {
+  return useSyncExternalStore(noopSubscribe, () => location.origin, () => "");
+}
 
 /** Each member keeps one coupon tint for the whole trip, by join order. */
 export function memberTint(members: { id: string }[], id: string) {
@@ -75,7 +82,7 @@ export function Sheet({
             )}
           </div>
           <div className="perf-x" aria-hidden />
-          <div className="overflow-y-auto px-5 py-5">{children}</div>
+          <div className="overflow-y-auto overscroll-contain px-5 py-5">{children}</div>
           {footer && (
             <div className="border-t border-line bg-paper px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{footer}</div>
           )}

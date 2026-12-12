@@ -1,6 +1,6 @@
 # HarnKan (หารกัน): หารค่าทริปแบบ realtime ถ่ายสลิปแล้วติ๊ก "จ่ายแล้ว" ให้อัตโนมัติ
 
-> สถานะ: **MVP ครบ 1–7, deploy แล้ว** ที่ https://harnkan-ten.vercel.app (อัปเดต 2026-12-12: เพิ่มโหมดทดลองเล่น `/demo` แบบ client-only, ระบบ keep-alive ป้องกัน Supabase Free Tier pause `/api/cron/keepalive` + `/api/health`, Security Hardening + `jti` กัน replay + PDPA self-serve erasure `/api/account/erase`; บันทึกการทำงานอยู่ใน HANDOFF.md ซึ่งไม่ได้ commit) · Supabase project `harnkan` ref `ddyjypurrrzasbtfwncs` (Singapore, org "Vector033's Org") · ที่เหลือดู README หัวข้อ Roadmap
+> สถานะ: **MVP ครบ 1–7, deploy แล้ว** ที่ https://harnkan-ten.vercel.app (อัปเดต 2026-12-13: เพิ่มโหมดทดลองเล่น `/demo` แบบ client-only, ระบบ keep-alive ป้องกัน Supabase Free Tier pause `/api/cron/keepalive` + `/api/health`, Security Hardening + `jti` กัน replay + PDPA self-serve erasure `/api/account/erase`) · Supabase project `harnkan` ref `ddyjypurrrzasbtfwncs` (Singapore, org "Vector033's Org") · ที่เหลือดู README หัวข้อ Roadmap
 
 ## เจ้าของโปรเจกต์
 Nawat Wattanawong นักศึกษาวิทยาการคอมพิวเตอร์ มช. ปี 3 เป้าหมายคือสาย **full-stack**
@@ -60,7 +60,7 @@ SlipJot (`C:\Users\User\Desktop\SlipJot`) ก็ต้องอ่านสล�
 - dev server ในแอป preview ชื่อ `harnkan-dev` (port 3002) อยู่ใน `Desktop\.claude\launch.json`
 - `packages/slip-reader` คัดลอกมาจาก SlipJot (ล่าสุด commit 211a0bc; HarnKan เพิ่ม limitInputPixels ใน node/image.ts) ถ้าแก้ contract ต้องแจ้ง SlipJot ด้วย
 - deploy: push เข้า main แล้ว Vercel deploy production ให้อัตโนมัติ (เชื่อม Git แล้ว 2026-11-04) หรือ `npx vercel deploy --prod`, auth config ของ production อยู่ที่ `deploy/supabase/config.toml`, รหัส DB อยู่ใน `.env.local` (`SUPABASE_DB_PASSWORD`) เท่านั้น
-- ดีไซน์ (2026-11-05): โลก "คูปองศูนย์อาหาร" ข้อมูลสินค้าอยู่ใน `PRODUCT.md` สัญญาทิศทางอยู่ใน `.impeccable/surfaces/src-app.md` และ token อยู่ใน `src/app/globals.css` (ไม่มี DESIGN.md เป็นทางการจนกว่าจะรัน documenter) สเกลตัวอักษรมี 4 ขั้นเท่านั้น (text-meta/body/title/display) ห้ามต่ำกว่า 14px สีแดงใช้กับเลขคูปองเท่านั้น
+- ดีไซน์: ธีม "คูปองศูนย์อาหาร" (token อยู่ใน `src/app/globals.css`) ฟอนต์ Anuphan + Kanit สเกลตัวอักษรมี 4 ขั้นเท่านั้น (`text-meta`/`body`/`title`/`display`) ห้ามต่ำกว่า 14px ปุ่มขั้นต่ำ 48px สีแดง `#a3271f` ใช้กับเลขคูปอง/สถานะเตือนเท่านั้น (ห้ามระบายยอดเงินเขียว/แดงแบบแอปธนาคาร) ยืนยันรับเงินด้วยการประทับตรา "ได้รับเงินแล้ว" ก่อนฉีกต้นขั้ว
 - ความปลอดภัย: route อ่านสลิปใช้ `SUPABASE_SECRET_KEY` (server only) เพื่อเรียก `record_slip_payment` ต้องตั้งทั้งใน `.env.local` และ Vercel การเปลี่ยน policy ให้เพิ่ม test ใน `tests/db/rpc.test.ts` ทุกครั้ง
 - e2e ใช้ `SLIP_READER=fake` (ไฟล์ที่อัปโหลดเป็น JSON คำตอบของโมเดล) ห้ามเปิดใน production
 

@@ -57,9 +57,12 @@ supabase/.branches/
 .env*
 deploy/supabase/.temp/
 
-# impeccable runtime
-.impeccable/mocks/decision/serve.txt
-.impeccable/mocks/decision/answer.txt
+# impeccable / AI-agent design & planning scratch files (keep public repo clean for recruiters)
+.impeccable/
+AGENTS.md
+DESIGN.md
+PRODUCT.md
+brag-output/
 
 # Google OAuth client downloads hold the secret
 client_secret_*.json

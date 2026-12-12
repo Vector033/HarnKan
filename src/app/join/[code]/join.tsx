@@ -204,6 +204,7 @@ export function Join() {
                   required
                   maxLength={30}
                   autoComplete="nickname"
+                  enterKeyHint="done"
                   placeholder="ชื่อที่เพื่อนเรียกในทริป"
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value)}

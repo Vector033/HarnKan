@@ -132,7 +132,8 @@ a {
 
 @layer base {
   button,
-  a {
+  a,
+  [role="button"] {
     touch-action: manipulation;
   }
   h1,

@@ -67,3 +67,4 @@ client_secret_*.json
 # working notes for coding sessions, kept out of the repo
 HANDOFF.md
 CLAUDE_DESIGN_GUIDE.md
+docs/plans/

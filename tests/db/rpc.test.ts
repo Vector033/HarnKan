@@ -609,6 +609,18 @@ describe("always-on and PDPA hardening (2026-12-12)", () => {
       p_base_version: null,
     });
 
+    // Victim also has a ban on a third trip and active rate-limit records; erasure must not clear these.
+    const bannedTrip = await rpc<{ trip_id: string; invite_code: string }>(owner, "create_trip", {
+      p_name: "ทริปที่ถูกแบน",
+      p_nickname: "ต้น",
+    });
+    const bannedMember = await rpc<{ member_id: string }>(victim, "join_trip", { p_code: bannedTrip.invite_code, p_nickname: "มิ้นต์" });
+    await rpc(owner, "remove_member", { p_member: bannedMember.member_id });
+    const slipBefore = await admin().rpc("note_slip_read_for", { p_user: victimId, p_limit: 1 });
+    expect(slipBefore.error).toBeNull();
+    const actionBefore = await admin().rpc("note_api_action", { p_user: victimId, p_action: "account_erase", p_limit: 1, p_window_secs: 3600 });
+    expect(actionBefore.error).toBeNull();
+
     // Non-service_role callers are blocked.
     await expect(rpc(victim, "erase_harnkan_user", { p_user: victimId })).rejects.toThrow();
 
@@ -632,6 +644,14 @@ describe("always-on and PDPA hardening (2026-12-12)", () => {
 
     const { data: keptExpenses } = await admin().from("expenses").select("amount").eq("trip_id", otherTrip.trip_id);
     expect(keptExpenses).toEqual([{ amount: 20_000 }]);
+
+    // Ban & rate-limit windows survive erasure (prevents ban evasion and quota resets).
+    const { data: banRow } = await admin().from("trip_bans").select("user_id").eq("trip_id", bannedTrip.trip_id).eq("user_id", victimId).maybeSingle();
+    expect(banRow?.user_id).toBe(victimId);
+    const slipAfter = await admin().rpc("note_slip_read_for", { p_user: victimId, p_limit: 1 });
+    expect(slipAfter.error?.message).toMatch(/rate_limited/);
+    const actionAfter = await admin().rpc("note_api_action", { p_user: victimId, p_action: "account_erase", p_limit: 1, p_window_secs: 3600 });
+    expect(actionAfter.error?.message).toMatch(/rate_limited/);
 
     // Shared auth.users row is NOT deleted.
     const { data: authUser } = await admin().auth.admin.getUserById(victimId);

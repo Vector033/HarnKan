@@ -181,11 +181,26 @@ isOneToOne: false
 "delete_expense":
 { Args: { "p_base_version": number,"p_id": string }; Returns: Json
                            },
+"erase_harnkan_user":
+{ Args: { "p_user": string }; Returns: Json
+                           },
+"health_check":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "join_trip":
 { Args: { "p_code": string,"p_member_id"?: string,"p_nickname"?: string }; Returns: Json
                            },
+"keepalive_ping":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "merge_guest":
 { Args: { "p_guest": string,"p_user": string }; Returns: number
+                           },
+"new_invite_code":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"note_api_action":
+{ Args: { "p_action": string,"p_limit": number,"p_user": string,"p_window_secs": number }; Returns: undefined
                            },
 "note_slip_read_for":
 { Args: { "p_limit"?: number,"p_user": string }; Returns: undefined
@@ -201,6 +216,15 @@ isOneToOne: false
                            },
 "remove_member":
 { Args: { "p_member": string }; Returns: undefined
+                           },
+"require_creator":
+{ Args: { "t": string }; Returns: undefined
+                           },
+"require_member":
+{ Args: { "t": string }; Returns: undefined
+                           },
+"require_user":
+{ Args: Record<PropertyKey, never>; Returns: string
                            },
 "rotate_invite":
 { Args: { "p_trip": string }; Returns: string

@@ -1,5 +1,6 @@
 import { finalize, fromGemini, readSlip, SlipReaderError, type SlipReadResult } from "@harnkan/slip-reader";
 import { randomUUID } from "node:crypto";
+import { isSameOriginRequest } from "@/lib/api-guard";
 import { referenceHash, shortName, sniffImage } from "@/lib/core/privacy";
 import { matchSlip, type SlipMatch } from "@/lib/core/slip-match";
 import { balances, settle } from "@/lib/core/settle";
@@ -35,8 +36,7 @@ export const maxDuration = 60;
 export async function POST(req: Request) {
   // Cookies are SameSite=Lax already; refusing foreign origins outright also
   // covers browsers and embeds that treat that differently.
-  const origin = req.headers.get("origin");
-  if (origin && origin !== new URL(req.url).origin) return json({ error: "bad_origin" }, 403);
+  if (!isSameOriginRequest(req)) return json({ error: "bad_origin" }, 403);
   if (Number(req.headers.get("content-length") ?? 0) > MAX_BYTES + 64 * 1024) return json({ error: "bad_image" }, 413);
 
   const sb = await createClient();

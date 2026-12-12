@@ -30,6 +30,9 @@ export function Settings() {
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [others, setOthers] = useState<string | null>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
+  const [confirmErase, setConfirmErase] = useState(false);
+  const [erasing, setErasing] = useState(false);
+  const [eraseError, setEraseError] = useState<string | null>(null);
   const [soundOn, setSoundOn] = useStampSound();
   const [merged, setMerged] = useState<number | "failed" | null>(null);
 
@@ -126,6 +129,25 @@ export function Settings() {
     router.push("/");
   }
 
+  async function eraseAccountData() {
+    setErasing(true);
+    setEraseError(null);
+    try {
+      const res = await fetch("/api/account/erase", { method: "POST" });
+      if (!res.ok) {
+        setEraseError(res.status === 429 ? "ทำรายการบ่อยเกินไป รอสักครู่แล้วลองใหม่" : "ลบข้อมูลไม่สำเร็จ ลองใหม่อีกครั้ง");
+        setErasing(false);
+        return;
+      }
+      await forgetAll();
+      await supabase().auth.signOut({ scope: "local" }).catch(() => {});
+      router.replace("/");
+    } catch {
+      setEraseError("ต้องเชื่อมต่ออินเทอร์เน็ตก่อนลบข้อมูลออกจากระบบ");
+      setErasing(false);
+    }
+  }
+
   const ready = me !== null && me !== "offline";
   const account = ready ? me : null;
 
@@ -210,6 +232,7 @@ export function Settings() {
                     className="input"
                     maxLength={30}
                     autoComplete="nickname"
+                    enterKeyHint="next"
                     placeholder="ชื่อที่เพื่อนเรียก"
                     value={profile.nickname}
                     onChange={(e) => setProfile({ ...profile, nickname: e.target.value })}
@@ -221,6 +244,7 @@ export function Settings() {
                     className="input num"
                     inputMode="numeric"
                     autoComplete="tel"
+                    enterKeyHint="next"
                     placeholder="08x-xxx-xxxx"
                     value={profile.promptpay}
                     aria-invalid={!ppValid}
@@ -238,6 +262,7 @@ export function Settings() {
                     id="d-payee"
                     className="input"
                     maxLength={80}
+                    enterKeyHint="done"
                     placeholder="เช่น ณวัฒน์ ว."
                     value={profile.payee}
                     onChange={(e) => setProfile({ ...profile, payee: e.target.value })}
@@ -317,6 +342,47 @@ export function Settings() {
                   <button className="btn-danger w-full lg:w-auto" onClick={() => setConfirmWipe(true)}>
                     {account.email !== null ? "ออกจากระบบ" : "ลบข้อมูลและออกจากระบบ"}
                   </button>
+                )}
+              </Row>
+              <Row
+                title="ลบข้อมูลของฉันออกจากหารกัน"
+                hint="ลบโปรไฟล์ ทริปที่คุณสร้าง พร้อมเพย์ ชื่อในสลิป และข้อมูลในเครื่องนี้ถาวร (ยังคงตัวเลขในทริปที่คนอื่นสร้างไว้ โดยไม่เหลือข้อมูลระบุตัวตน และไม่ลบบัญชี Google)"
+              >
+                {confirmErase ? (
+                  <div className="space-y-2.5 rounded-lg bg-owe-soft px-3.5 py-3">
+                    <p className="text-meta text-owe">
+                      ยืนยันลบข้อมูลทั้งหมดของคุณออกจากหารกัน? ข้อมูลที่ลบแล้วกู้คืนไม่ได้
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        className="btn-danger"
+                        disabled={erasing}
+                        onClick={eraseAccountData}
+                        autoFocus
+                        data-testid="confirm-erase-account"
+                      >
+                        {erasing ? "กำลังลบ…" : "ยืนยัน ลบข้อมูลถาวร"}
+                      </button>
+                      <button type="button" className="btn-quiet" disabled={erasing} onClick={() => setConfirmErase(false)}>
+                        ยกเลิก
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-danger w-full lg:w-auto"
+                    onClick={() => setConfirmErase(true)}
+                    data-testid="erase-account-button"
+                  >
+                    ลบข้อมูลของฉันออกจากหารกัน
+                  </button>
+                )}
+                {eraseError && (
+                  <p className="mt-2 text-meta text-owe" role="alert">
+                    {eraseError}
+                  </p>
                 )}
               </Row>
             </Section>

@@ -540,3 +540,102 @@ describe("third-pass hardening (2026-12-08)", () => {
     expect(preview).toBeNull();
   });
 });
+
+describe("always-on and PDPA hardening (2026-12-12)", () => {
+  const admin = () =>
+    createClient<Database>(url, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+  const anon = () =>
+    createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  it("allows keepalive_ping and health_check for service_role only", async () => {
+    const authed = await user();
+    await expect(rpc(authed, "keepalive_ping", {})).rejects.toThrow();
+    await expect(rpc(anon(), "keepalive_ping", {})).rejects.toThrow();
+    await expect(rpc(authed, "health_check", {})).rejects.toThrow();
+    await expect(rpc(anon(), "health_check", {})).rejects.toThrow();
+
+    const first = await admin().rpc("keepalive_ping");
+    expect(first.error).toBeNull();
+    const second = await admin().rpc("keepalive_ping");
+    expect(second.error).toBeNull();
+    expect((second.data as { ok: boolean; hits: number }).ok).toBe(true);
+    expect((second.data as { hits: number }).hits).toBeGreaterThan((first.data as { hits: number }).hits);
+
+    const health = await admin().rpc("health_check");
+    expect(health.error).toBeNull();
+    expect((health.data as { ok: boolean }).ok).toBe(true);
+  });
+
+  it("enforces per-user action rate limits via note_api_action (service_role only)", async () => {
+    const target = await user();
+    const uid = (await target.auth.getUser()).data.user!.id;
+    await expect(
+      rpc(target, "note_api_action", { p_user: uid, p_action: "merge_guest", p_limit: 2, p_window_secs: 60 }),
+    ).rejects.toThrow();
+
+    const ok1 = await admin().rpc("note_api_action", { p_user: uid, p_action: "test_action", p_limit: 2, p_window_secs: 60 });
+    const ok2 = await admin().rpc("note_api_action", { p_user: uid, p_action: "test_action", p_limit: 2, p_window_secs: 60 });
+    const blocked = await admin().rpc("note_api_action", { p_user: uid, p_action: "test_action", p_limit: 2, p_window_secs: 60 });
+    expect(ok1.error).toBeNull();
+    expect(ok2.error).toBeNull();
+    expect(blocked.error?.message).toMatch(/rate_limited/);
+  });
+
+  it("erase_harnkan_user wipes owned data and PII while preserving non-owned math and auth.users", async () => {
+    const victim = await user();
+    const victimId = (await victim.auth.getUser()).data.user!.id;
+    const owner = await user();
+    const ownerId = (await owner.auth.getUser()).data.user!.id;
+
+    // Victim has a profile, an owned trip, and a membership with PII in someone else's trip.
+    await victim.from("profiles").upsert({ user_id: victimId, nickname: "มิ้นต์", promptpay_id: "0812345678", payee_name: "มินตรา ส." });
+    const ownedTrip = await rpc<{ trip_id: string }>(victim, "create_trip", { p_name: "ทริปของฉัน", p_nickname: "มิ้นต์" });
+    const otherTrip = await rpc<{ trip_id: string; invite_code: string; member_id: string }>(owner, "create_trip", {
+      p_name: "ทริปของเพื่อน",
+      p_nickname: "ต้น",
+    });
+    const joined = await rpc<{ member_id: string }>(victim, "join_trip", { p_code: otherTrip.invite_code, p_nickname: "มิ้นต์" });
+    await victim.from("members").update({ promptpay_id: "0812345678", payee_name: "มินตรา ส." }).eq("id", joined.member_id);
+    await rpc(owner, "save_expense", {
+      p_expense: {
+        id: randomUUID(),
+        trip_id: otherTrip.trip_id,
+        title: "ข้าวกลางวัน",
+        amount: 20_000,
+        paid_by: otherTrip.member_id,
+        split_mode: "equal",
+        split: { [otherTrip.member_id]: 1, [joined.member_id]: 1 },
+      },
+      p_base_version: null,
+    });
+
+    // Non-service_role callers are blocked.
+    await expect(rpc(victim, "erase_harnkan_user", { p_user: victimId })).rejects.toThrow();
+
+    const erased = await admin().rpc("erase_harnkan_user", { p_user: victimId });
+    expect(erased.error).toBeNull();
+    expect(erased.data).toMatchObject({ ok: true, trips_deleted: 1, members_scrubbed: 1 });
+
+    // Profile and owned trip are gone.
+    const { data: prof } = await admin().from("profiles").select("*").eq("user_id", victimId).maybeSingle();
+    expect(prof).toBeNull();
+    const { data: goneTrip } = await admin().from("trips").select("*").eq("id", ownedTrip.trip_id).maybeSingle();
+    expect(goneTrip).toBeNull();
+
+    // Other trip & its expense math stay intact, while victim's member row has all PII scrubbed.
+    const { data: keptMember } = await admin().from("members").select("*").eq("id", joined.member_id).single();
+    expect(keptMember!.user_id).toBeNull();
+    expect(keptMember!.pending_user_id).toBeNull();
+    expect(keptMember!.promptpay_id).toBeNull();
+    expect(keptMember!.payee_name).toBeNull();
+    expect(keptMember!.nickname).toBe("มิ้นต์");
+
+    const { data: keptExpenses } = await admin().from("expenses").select("amount").eq("trip_id", otherTrip.trip_id);
+    expect(keptExpenses).toEqual([{ amount: 20_000 }]);
+
+    // Shared auth.users row is NOT deleted.
+    const { data: authUser } = await admin().auth.admin.getUserById(victimId);
+    expect(authUser.user?.id).toBe(victimId);
+    expect(ownerId).toBeTruthy();
+  });
+});

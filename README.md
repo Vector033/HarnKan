@@ -1,6 +1,6 @@
 # หารกัน · HarnKan
 
-**Live:** https://harnkan-ten.vercel.app (open it on your phone; "Add to Home Screen" installs it) · **[▶ Watch 16s Feature Showcase (1920×1080)](docs/demo/harnkan-showcase.mp4)**
+**Live:** https://harnkan-ten.vercel.app · **[Live Interactive Demo (`/demo`)](https://harnkan-ten.vercel.app/demo)** · **[▶ Watch 16s Feature Showcase (1920×1080)](docs/demo/harnkan-showcase.mp4)**
 
 Split trip costs with friends in real time. Everyone in the group adds expenses from their own phone and sees each other's changes straight away. HarnKan then works out who pays whom using the **fewest possible transfers**. It makes a PromptPay QR with the amount already filled in, and reads the transfer slip to tick the debt as paid. The receiver confirms with one tap.
 
@@ -74,9 +74,10 @@ Slips are personal data, so the rule is: keep as little as possible, show it onl
 - A payment marked "with slip" can only be written by the server after it read a slip (service role, `record_slip_payment`). Browsers can record manual payments only. When the reading needs the payer's OK, the server hands back an HMAC-signed, 15-minute receipt of exactly what it read, so the browser can confirm it but not edit it.
 - Rate limits and bounds: slip reads (20/hour/user), trip creation (20/day/user), members per trip (50), split weights (0–1000, 3 decimals), size caps on stored JSON, and placeholders that appear in an expense cannot be deleted.
 
-**Web.** A per-request nonce CSP (`src/proxy.ts`: scripts only with the nonce, `connect-src` limited to this origin and the Supabase project, `frame-ancestors 'none'`), plus HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin` (invite codes live in URLs), a tight `Permissions-Policy` and COOP. The slip API refuses cross-origin posts and oversized bodies.
-
-**On the device.** Trips are cached in IndexedDB for offline use. The home page has "ลบข้อมูลบนเครื่องนี้" for shared phones, and a member who loses access has the cache wiped automatically. A plain-language privacy page lives at `/privacy`.
+- **Web.** Per-request nonce CSP (`src/proxy.ts`: script nonces, strict `connect-src`, `frame-ancestors 'none'`), HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin` (invite codes stay off third-party referrers), `productionBrowserSourceMaps: false`, `noindex, nofollow` on `/join/[code]` and `/t/[id]`, and invite-code format validation prior to `adminClient()` metadata queries.
+- **API & Anti-Replay.** Every mutation endpoint enforces `Sec-Fetch-Site` (`same-origin`/`none`) plus canonical `Origin` checks, and Postgres `note_api_action` bounds `/api/slips/record` (30/hr), `/api/merge-guest` (10/hr), and `/api/account/erase` (5/hr). HMAC slip claim tokens carry a single-use `jti` UUID used directly as the payment primary key (blocking replay even when `referenceHash` is absent) and support dedicated `SLIP_CLAIM_SECRET` key separation.
+- **Prompt-Injection Guard.** Gemini Vision treats all slip text, QR payloads, and memos strictly as untrusted data and rejects non-slip images (`is_transfer_slip: false`) with HTTP `422`.
+- **PDPA Self-Serve Erasure & Subprocessors.** `/settings` includes a two-step **"ลบข้อมูลของฉันออกจากหารกัน"** control (`POST /api/account/erase` → `erase_harnkan_user`), wiping owned trips, profiles, slip-read logs, and member PII on remaining trips while keeping group totals and shared multi-app `auth.users` rows intact. Subprocessors (Vercel, Supabase Singapore, Google Gemini Vision & OAuth) and local device wipe controls are documented at `/privacy`.
 
 An independent review (a separate agent with no access to the build context) found the second-pass issues above; each is now covered by a test in `tests/db/rpc.test.ts`.
 
@@ -88,13 +89,30 @@ An independent review (a separate agent with no access to the build context) fou
 
 ## Architecture
 
+```mermaid
+flowchart LR
+  User["Mobile / Desktop Browser<br/>PWA + IndexedDB Outbox"] -->|Live Trips| App["Next.js 16 App Router<br/>(Vercel sin1)"]
+  User -->|"/demo (Client-Only)"| Demo["DemoTripStore<br/>(Zero DB / Zero Auth)"]
+  App -->|"RLS + Realtime + RPCs"| Supa["Supabase Postgres<br/>(Singapore · public + private)"]
+  App -->|"/api/slips (Image in RAM)"| Slip["@harnkan/slip-reader<br/>(Gemini Vision / Local OCR)"]
+  Cron["Vercel Daily Cron +<br/>GitHub Actions (3-day)"] -->|"/api/cron/keepalive<br/>(CRON_SECRET)"| Supa
+  Monitor["Public Liveness<br/>/api/health (s-maxage=60)"] --> Supa
+```
+
 | Layer | |
 |---|---|
-| App | Next.js 16 (App Router) + TypeScript + Tailwind 4, PWA (manifest + hand-written `public/sw.js`). Visual system: Thai food-court coupon booklet (see `DESIGN.md`), Anuphan + Kanit, Lucide icons |
-| Data | Supabase Postgres, [one migration](supabase/migrations/20261104000000_init.sql) with RLS and SQL functions for every checked write (`save_expense` with version check, `record_payment` / `decide_payment` with role rules, `validate_split` on the server) |
+| App | Next.js 16 (App Router) + TypeScript + Tailwind 4, PWA (manifest + `public/sw.js`). Visual system: Thai food-court coupon booklet, Anuphan + Kanit, Lucide icons |
+| Sandbox | [`/demo`](src/app/demo/page.tsx) runs [`DemoTripStore`](src/lib/trip/demo-store.ts) over the same `TripWorkspace` UI and core settlement math — works offline and during any DB outage |
+| Data | Supabase Postgres migrations (`supabase/migrations/`) with RLS, `private` internal helpers, and `security definer` RPCs (`save_expense`, `record_payment`, `decide_payment`, `validate_split`, `erase_harnkan_user`) |
 | Realtime | Supabase Realtime `postgres_changes` filtered per trip; full refetch on every (re)subscribe so no event gap is missed |
 | Offline | [`src/lib/trip/store.ts`](src/lib/trip/store.ts): IndexedDB snapshot + ordered outbox, optimistic overlay, coalescing of unsent edits ([`outbox.ts`](src/lib/trip/outbox.ts)) |
-| Slips | `POST /api/slips` → `@harnkan/slip-reader` → `matchSlip` → `record_payment` as the user (RLS still applies) |
+| Slips | `POST /api/slips` → `@harnkan/slip-reader` → `matchSlip` → `record_slip_payment` (or HMAC `jti` receipt → `/api/slips/record`) |
+
+### Always-On Reliability
+
+Supabase Free Tier pauses projects after 7 days without database activity. A dual-layer schedule prevents cold pauses at zero cost:
+- **Primary:** Vercel daily cron (`0 2 * * *` in `vercel.json`) calls `GET /api/cron/keepalive` with `CRON_SECRET` (`timingSafeEqual`), executing `public.keepalive_ping()` to record a real write/read heartbeat in `private.keepalive`.
+- **Backup & Status:** `.github/workflows/keepalive.yml` pings `/api/cron/keepalive` every 3 days and verifies `GET /api/health` (edge-cached `s-maxage=60, stale-while-revalidate=300` over `public.health_check()`). If the database is ever unreachable, `/demo` still lets recruiters test the full UI purely in-browser.
 
 ## Run it locally
 

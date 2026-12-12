@@ -1,6 +1,6 @@
 # HarnKan (หารกัน): หารค่าทริปแบบ realtime ถ่ายสลิปแล้วติ๊ก "จ่ายแล้ว" ให้อัตโนมัติ
 
-> สถานะ: **MVP ครบ 1–7, deploy แล้ว** ที่ https://harnkan-ten.vercel.app (อัปเดต 2026-11-14: เปิด Google login แล้ว, ย้ายทริป guest เข้าบัญชีเดิมได้, ส่งสรุปเข้า LINE; บันทึกการทำงานอยู่ใน HANDOFF.md ซึ่งไม่ได้ commit) · Supabase project `harnkan` ref `ddyjypurrrzasbtfwncs` (Singapore, org "Vector033's Org") · ที่เหลือดู README หัวข้อ Roadmap
+> สถานะ: **MVP ครบ 1–7, deploy แล้ว** ที่ https://harnkan-ten.vercel.app (อัปเดต 2026-12-12: เพิ่มโหมดทดลองเล่น `/demo` แบบ client-only, ระบบ keep-alive ป้องกัน Supabase Free Tier pause `/api/cron/keepalive` + `/api/health`, Security Hardening + `jti` กัน replay + PDPA self-serve erasure `/api/account/erase`; บันทึกการทำงานอยู่ใน HANDOFF.md ซึ่งไม่ได้ commit) · Supabase project `harnkan` ref `ddyjypurrrzasbtfwncs` (Singapore, org "Vector033's Org") · ที่เหลือดู README หัวข้อ Roadmap
 
 ## เจ้าของโปรเจกต์
 Nawat Wattanawong นักศึกษาวิทยาการคอมพิวเตอร์ มช. ปี 3 เป้าหมายคือสาย **full-stack**

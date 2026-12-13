@@ -63,9 +63,8 @@ test("README screenshots", async ({ browser }) => {
   await expect(ton.getByRole("button", { name: "เข้าทริป" })).toBeVisible();
   await expect(ton.getByText("กำลังเปิดลิงก์")).toHaveCount(0);
   await shot(ton, "02-join");
-  await ton.screenshot({ path: ".impeccable/review/mobile-join.png" });
   await ton.getByRole("button", { name: "ฉันคือ ต้น" }).click();
-  await ton.getByRole("button", { name: "ขอเข้าทริปด้วยชื่อนี้" }).click();
+  await ton.getByRole("button", { name: "ขอเข้าทริปในชื่อ ต้น" }).click();
   // Claiming a name the owner added waits for the owner's approval.
   await mint.getByTestId("approve-claim").click();
   await ton.waitForURL(/\/t\//, { timeout: 20_000 });
@@ -137,7 +136,7 @@ test("README screenshots", async ({ browser }) => {
   await ton.getByRole("button", { name: "เสร็จ" }).click();
 
   // มิ้นต์ sees what the slip said and has the final say.
-  await mint.getByRole("button", { name: /สรุปยอด/ }).click();
+  await mint.getByRole("navigation", { name: "ส่วนของทริป" }).getByRole("button", { name: /สรุปยอด/ }).click();
   await expect(mint.getByTestId("claim")).toContainText("AI อ่านจากสลิป");
   await shot(mint, "08-confirm");
   await mint.getByTestId("confirm-payment").click();
@@ -171,4 +170,14 @@ test("README screenshots", async ({ browser }) => {
   await mint.mouse.move(0, 0);
   await mint.waitForTimeout(400);
   await mint.screenshot({ path: "docs/screenshots/11-desktop.png", scale: "css" });
+
+  // Client-only /demo sandbox (banner + pre-seeded trip, no DB/auth).
+  const demo = await phone(browser);
+  await demo.goto("/demo");
+  await expect(demo.getByRole("region", { name: "โหมดทดลองเล่น" })).toBeVisible();
+  await expect(demo.getByRole("heading", { name: "ทริปเชียงใหม่ 3 วัน" })).toBeVisible();
+  await expect(demo.getByTestId("expense-row")).toHaveCount(5);
+  await demo.mouse.move(0, 0);
+  await demo.waitForTimeout(400);
+  await shot(demo, "12-demo");
 });

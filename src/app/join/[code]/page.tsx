@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { adminClient } from "@/lib/supabase/admin";
 import { Join } from "./join";
 
@@ -41,6 +42,7 @@ export async function generateMetadata({ params }: PageProps<"/join/[code]">): P
   }
 }
 
-export default function JoinPage() {
+export default async function JoinPage() {
+  await connection();
   return <Join />;
 }

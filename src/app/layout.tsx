@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Anuphan, Kanit } from "next/font/google";
-import { connection } from "next/server";
 import { ServiceWorker } from "@/components/service-worker";
 import "./globals.css";
 
@@ -37,9 +36,7 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default async function RootLayout({ children }: LayoutProps<"/">) {
-  // Every page renders per request so Next can attach the CSP nonce from proxy.ts.
-  await connection();
+export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="th" className={`${anuphan.variable} ${kanit.variable} h-full antialiased`}>
       <body className="min-h-full font-sans">
